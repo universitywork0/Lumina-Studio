@@ -21,6 +21,11 @@ class StockError(Exception):
     pass
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise StockError("redirect downloads are not allowed")
+
+
 def http_json(url, headers=None, timeout=25):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json", **(headers or {})})
     try:
@@ -220,7 +225,8 @@ class Stock:
         req = urllib.request.Request(url, headers={"User-Agent": UA})
         part = dest.with_suffix(dest.suffix + ".part")
         try:
-            with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as fh:
+            opener = urllib.request.build_opener(NoRedirect())
+            with opener.open(req, timeout=60) as r, open(part, "wb") as fh:
                 ctype = r.headers.get("Content-Type", "")
                 if ctype and not (ctype.startswith("video/") or ctype.startswith("image/") or ctype == "application/octet-stream"):
                     raise StockError(f"unexpected content type {ctype}")

@@ -182,10 +182,11 @@ class ServerTests(unittest.TestCase):
         call(self.base, "PUT", "/api/settings", {"render.quality": "draft"}, self.token)
 
     def test_07_static_and_headers(self):
-        req = urllib.request.Request(self.base + "/")
-        with urllib.request.urlopen(req) as r:
-            self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
-            self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
+        code, _, headers = call(self.base, "GET", "/")
+        self.assertEqual(code, 404)
+        code, _, headers = call(self.base, "GET", "/api/status")
+        self.assertEqual(code, 401)
+        self.assertEqual(headers.get("X-Content-Type-Options"), "nosniff")
         code, _, _ = call(self.base, "GET", "/../lumina/config.py")
         self.assertIn(code, (403, 404))
 

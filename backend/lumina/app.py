@@ -846,6 +846,17 @@ class App:
         max_bytes = int(self.cfg.get("server.max_upload_mb", 5)) * 1024 * 1024
         if len(content) > max_bytes:
             raise ValueError(f"Media exceeds the {max_bytes // (1024 * 1024)} MB upload limit.")
+        signatures = {
+            "image": (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"RIFF", b"GIF87a", b"GIF89a"),
+            "audio": (b"RIFF", b"fLaC", b"OggS", b"ID3", b"\xff\xf3", b"\xff\xf2"),
+            "video": (b"\x00\x00\x00", b"RIFF", b"ftyp", b"\x1a\x45\xdf\xa3"),
+        }
+        if media_type == "image" and not content.startswith(signatures["image"]):
+            raise ValueError("The uploaded image is not a supported image format.")
+        if media_type == "audio" and not content.startswith(signatures["audio"]):
+            raise ValueError("The uploaded audio is not a supported audio format.")
+        if media_type == "video" and not content.startswith(signatures["video"]):
+            raise ValueError("The uploaded video is not a supported MP4/WebM-like format.")
         if workspace_id:
             member = self.db.one("SELECT 1 x FROM workspace_members WHERE workspace_id=? AND user_id=?",
                                  (workspace_id, user_id))
@@ -919,6 +930,8 @@ class App:
         job = self.get_job(jid, user_id)
         if not job:
             raise ValueError("No such job.")
+        if not self.can_edit_job(jid, user_id):
+            raise PermissionError("You do not have permission to create a preview.")
         if job["status"] in ("queued", "running", "awaiting_review"):
             raise ValueError("Preview is available after the production job is stable.")
         directory = self.cfg.jobs_dir / jid
@@ -1112,7 +1125,9 @@ class App:
             r["data"] = json.loads(r["data"]) if r["data"] else None
         return rows
 
-    def cancel(self, jid):
+    def cancel(self, jid, user_id="local"):
+        if not self.can_edit_job(jid, user_id):
+            raise PermissionError("You do not have permission to cancel this project.")
         job = self.active.get(jid)
         if job:
             job.cancel_flag.set()
@@ -1125,7 +1140,9 @@ class App:
             return True
         return False
 
-    def retry(self, jid):
+    def retry(self, jid, user_id="local"):
+        if not self.can_edit_job(jid, user_id):
+            raise PermissionError("You do not have permission to retry this project.")
         row = self.db.one("SELECT status FROM jobs WHERE id=?", (jid,))
         if not row or row["status"] not in ("failed", "cancelled", "needs_attention"):
             raise ValueError("Only failed, cancelled or finished-with-problems jobs can be retried.")
@@ -1136,7 +1153,9 @@ class App:
         self.queue.put(jid)
         self.bus.notify()
 
-    def approve(self, jid, gate, edits):
+    def approve(self, jid, gate, edits, user_id="local"):
+        if not self.can_edit_job(jid, user_id):
+            raise PermissionError("You do not have permission to approve this project.")
         row = self.db.one("SELECT status FROM jobs WHERE id=?", (jid,))
         if not row or row["status"] != "awaiting_review":
             raise ValueError("This job is not waiting for review.")
@@ -1319,9 +1338,22 @@ class App:
             sp = self.cfg.data / "settings.json"
             if sp.exists():
                 z.write(sp, "settings.json")
+            secrets_path = self.cfg.data / "secrets.json"
+            if secrets_path.exists():
+                z.write(secrets_path, "secrets.json")
+            for directory_name in ("jobs", "library"):
+                directory = self.cfg.data / directory_name
+                if directory.exists():
+                    for path in directory.rglob("*"):
+                        if path.is_file():
+                            z.write(path, path.relative_to(self.cfg.data).as_posix())
         tmp.unlink(missing_ok=True)
         for old in sorted(d.glob("lumina-*.zip"))[:-7]:
             old.unlink(missing_ok=True)
+        try:
+            os.chmod(out, 0o600)
+        except OSError:
+            pass
         return out
 
     def auto_backup(self):

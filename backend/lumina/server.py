@@ -17,6 +17,7 @@ from .admin import AdminUnavailableError, ROLE_PERMISSIONS
 from .agents import agent_catalog
 from .config import ROOT
 from .job import TERMINAL
+from . import security
 from .security import redact
 
 WEB = ROOT / "web"
@@ -28,9 +29,12 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     app = None  # set by make_server
+    active_streams = 0
+    active_streams_lock = threading.Lock()
 
     def log_message(self, fmt, *args):
-        pass
+        path = getattr(self, "path", "").split("?", 1)[0]
+        print(f"{getattr(self, 'command', 'HTTP')} {path}", flush=True)
 
     # ------------------------------------------------------------- plumbing
     def ip(self):
@@ -87,7 +91,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"error": redact(msg)}, code)
 
     def body(self):
-        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid Content-Length.")
+        if n < 0:
+            raise ValueError("Invalid Content-Length.")
         if n > MAX_BODY:
             raise ValueError("Request too large.")
         raw = self.rfile.read(n) if n else b"{}"
@@ -133,6 +142,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.unquote(u.path)
         app = self.app
         try:
+            if os.environ.get("VERCEL") and method == "POST" and path == "/api/jobs":
+                return self.error(503, "Video rendering is unavailable in the Vercel serverless runtime. Deploy a dedicated worker.")
             if self.origin_ok() is False and path.startswith("/api/"):
                 return self.error(403, "Origin not allowed. Add it to server.allowed_origins in settings.json.")
             if not app.limiter.allow("ip:" + self.ip(), app.cfg.get("server.rate_limit_per_min", 300)):
@@ -473,13 +484,13 @@ class Handler(BaseHTTPRequestHandler):
             if action == "stream" and method == "GET":
                 return self.stream(jid, int((qs.get("after") or ["0"])[0] or 0))
             if action == "cancel" and method == "POST":
-                return self.send_json({"ok": app.cancel(jid)})
+                return self.send_json({"ok": app.cancel(jid, user_id)})
             if action == "retry" and method == "POST":
-                app.retry(jid)
+                app.retry(jid, user_id)
                 return self.send_json({"ok": True})
             if action == "approve" and method == "POST":
                 b = self.body()
-                app.approve(jid, str(b.get("gate", "")), b.get("edits"))
+                app.approve(jid, str(b.get("gate", "")), b.get("edits"), user_id)
                 return self.send_json({"ok": True})
             if action == "files" and method == "GET":
                 return self.send_json({"files": (app.get_job(jid, user_id)["result"].get("deliverables") or [])})
@@ -586,6 +597,10 @@ class Handler(BaseHTTPRequestHandler):
     # --------------------------------------------------------------- streaming
     def stream(self, jid, after, review_token=None):
         app = self.app
+        with self.active_streams_lock:
+            if self.active_streams >= 100:
+                return self.error(503, "Too many live connections.")
+            type(self).active_streams += 1
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
@@ -597,6 +612,10 @@ class Handler(BaseHTTPRequestHandler):
         idle = 0
         try:
             while True:
+                if idle >= 180:
+                    self.wfile.write(b"event: end\ndata: {\"reason\":\"timeout\"}\n\n")
+                    self.wfile.flush()
+                    return
                 if review_token and not app.review_link_job(review_token):
                     self.wfile.write(b"event: end\ndata: {}\n\n")
                     self.wfile.flush()
@@ -621,6 +640,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, OSError):
             return
+        finally:
+            with self.active_streams_lock:
+                type(self).active_streams = max(0, type(self).active_streams - 1)
 
     # ------------------------------------------------------------------ files
     def file(self, p: Path):
@@ -685,7 +707,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https: http:; "
-                         "connect-src 'self' http: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'")
+                         "connect-src 'self' http: https:; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
         self.security_headers()
         self.end_headers()
         if self.command != "HEAD":

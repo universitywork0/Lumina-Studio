@@ -171,6 +171,8 @@ class Config:
                 pass
 
     def secret(self, name):
+        if name in self._vault:
+            return str(self._vault.get(name) or "")
         return os.environ.get(name) or self._vault.get(name, "")
 
     def set_secret(self, name, value):
@@ -180,7 +182,7 @@ class Config:
             if value:
                 self._vault[name] = value.strip()
             else:
-                self._vault.pop(name, None)
+                self._vault[name] = ""
             p = self.data / "secrets.json"
             p.write_text(json.dumps(self._vault), encoding="utf-8")
             try:

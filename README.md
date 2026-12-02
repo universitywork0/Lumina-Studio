@@ -8,7 +8,7 @@ Lumina Studio is an all-in-one video studio with **36 cooperating agents**. It w
 - **Long videos:** 1920x1080, up to 30 minutes, chapters, intro and outro cards
 - **Live view:** a minimal interface shows each agent working, what it is doing right now, and how it works
 - **Account workflows:** Supabase sign-in, personal/team workspaces, reusable templates, project versions, previews, review links, a media library, and a publishing calendar
-- **Deployment:** Railway can serve the bundled frontend and persistent API/renderer from one service; alternatively, host `frontend/` on Vercel or Cloudflare Pages and the API/renderer on Railway. PostgreSQL is used for hosted records and SQLite for local use.
+- **Deployment:** Railway deploys the `backend/` Docker renderer/API and `frontend/` static UI as separate services. PostgreSQL and Supabase Auth are required for hosted deployments.
 - **Provider costs:** some providers offer free tiers, but quotas, prices, eligibility and usage charges vary and can change. Check each provider's current terms before production use.
 
 ## Quick start (about 10 minutes)
@@ -60,14 +60,13 @@ backend/             Python API, agents, renderer, tests, migration scripts and 
   run.py             start the studio / doctor / backup / clean (run commands from backend/)
   data/              created automatically: SQLite database, videos, cache and backups (never commit)
   assets/            optional music and branding
-  web/               server-served frontend copy required by the existing API static path
-frontend/            Vite browser interface; Railway builds its synchronized backend/web copy, or deploy this folder separately
+frontend/            Vite browser interface and Railway Docker app
 docs/                the guides
 ```
 
-The Vite source lives in `frontend/`. `backend/web/` is a copy used by the API
-server, whose current static-file path is fixed to that location. Keep the two
-source trees synchronized when changing the interface.
+Deploy `backend/` as the backend Railway service and `frontend/` as a second
+Railway service. Set `VITE_API_URL` as a frontend build argument and set
+`LUMINA_ALLOWED_ORIGINS` on the backend to the frontend Railway URL.
 
 ## Honest limits
 

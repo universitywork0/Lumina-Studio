@@ -260,7 +260,7 @@ class DataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             app.restore_version(saved["id"], "reviewer-id")
 
-        media_row = app.store_media("owner", "clip.mp4", b"video-data", "video", workspace_id=workspace["id"])
+        media_row = app.store_media("owner", "clip.mp4", b"\x00\x00\x00\x18ftypmp42video-data", "video", workspace_id=workspace["id"])
         self.assertEqual(len(app.list_media("editor-id")), 1)
         ticket = app.create_media_ticket(media_row["id"], "owner")
         self.assertEqual(app.check_media_ticket(ticket, media_row["id"]), "owner")
