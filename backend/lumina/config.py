@@ -171,9 +171,8 @@ class Config:
                 pass
 
     def secret(self, name):
-        if name in self._vault:
-            return str(self._vault.get(name) or "")
-        return os.environ.get(name) or self._vault.get(name, "")
+        saved = self._vault.get(name)
+        return str(saved) if saved else os.environ.get(name, "")
 
     def set_secret(self, name, value):
         if name not in SECRET_NAMES:

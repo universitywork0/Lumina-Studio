@@ -110,6 +110,12 @@ embeds these public values into the Vite bundle:
 | `VITE_SUPABASE_ANON_KEY` | Supabase publishable/anon key |
 | `VITE_API_URL` | HTTPS backend Railway URL, without a trailing slash |
 
+`VITE_API_URL` belongs on the frontend service, not just the backend. It is
+embedded during the frontend build, so rebuild and redeploy the frontend after
+adding or changing it. A 405 response from `/api/...` commonly means that the
+frontend is sending an API request to its own static web server instead of the
+backend.
+
 After assigning the frontend domain, set its exact origin in backend
 `LUMINA_ALLOWED_ORIGINS` and `LUMINA_FRONTEND_URL`, and add it to Supabase's
 Site URL and allowed redirect URLs. Never put a Supabase service-role key or

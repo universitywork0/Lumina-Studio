@@ -200,8 +200,15 @@ async function api(method, path, body) {
     const token = session?.access_token || TOKEN;
     res = await fetch(API + path, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   } catch (e) { throw new Error('Cannot reach the studio server. Is it running? (' + (API || 'this page\'s server') + ')'); }
+  if (res.status === 405) {
+    throw new Error('The studio API returned HTTP 405. Set VITE_API_URL on the frontend service to your backend Railway URL, then rebuild and redeploy the frontend.');
+  }
+  if (!(res.headers.get('content-type') || '').toLowerCase().includes('application/json')) {
+    throw new Error('The configured studio URL did not return the JSON API. Set VITE_API_URL on the frontend service to your backend Railway URL, then rebuild and redeploy the frontend.');
+  }
   let data = {};
-  try { data = await res.json(); } catch (e) { /* empty */ }
+  try { data = await res.json(); }
+  catch (e) { throw new Error('The studio API returned invalid JSON. Check the backend service URL and deployment logs.'); }
   if (res.status === 401) {
     if (supabase) { await supabase.auth.signOut(); session = null; showAuth(); }
     else openSettings(true);

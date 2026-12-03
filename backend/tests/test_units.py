@@ -1,11 +1,13 @@
 """Unit tests for the small building blocks (no network, no rendering)."""
 import json
 import base64
+import os
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -309,6 +311,15 @@ class DataTests(unittest.TestCase):
             self.cfg.set_secret("ANYTHING_ELSE", "x")
         again = Config(Path(self.tmp.name) / "d", assets_dir=Path(self.tmp.name) / "a", load_dotenv=False)
         self.assertEqual(again.secret("PEXELS_API_KEY"), "abcdef1234567890")
+
+    def test_empty_saved_secret_does_not_mask_environment_key(self):
+        self.cfg.set_secret("GEMINI_API_KEY", "")
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "railway-api-key"}):
+            again = Config(Path(self.tmp.name) / "d", assets_dir=Path(self.tmp.name) / "a",
+                           load_dotenv=False)
+            self.assertEqual(again.secret("GEMINI_API_KEY"), "railway-api-key")
+            self.assertTrue(again.secret_status()["GEMINI_API_KEY"])
+            self.assertTrue(LLM(again).available())
 
     def test_analytics_csv(self):
         n = import_analytics_csv(self.db, "Video title,Views,Impressions click-through rate (%),Average view duration\nA video,100,5.5,1:30\nTotal,999,1,1\n")
