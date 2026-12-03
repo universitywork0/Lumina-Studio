@@ -20,8 +20,8 @@ authentication, while PostgreSQL stores account-scoped application records.
 1. Create a Supabase project and run
    [`backend/supabase/migrations/202611110001_initial_profile_settings.sql`](../backend/supabase/migrations/202611110001_initial_profile_settings.sql)
    in the SQL Editor.
-2. In Authentication, enable email/password and the Google and GitHub providers.
-   Add each provider's credentials and the Supabase callback URL shown by the
+2. In Authentication, enable email/password and, if desired, Google sign-in.
+   Add Google's credentials and the Supabase callback URL shown by the
    provider setup page.
 3. Set the site's URL and allowed redirect URLs to the selected frontend URL
    (and your local development URL, if needed).

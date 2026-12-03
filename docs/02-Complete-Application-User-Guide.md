@@ -9,11 +9,11 @@ The browser is the user interface. The API and renderer must remain running duri
 ## 2. Sign-in and account setup
 
 1. Open the configured frontend URL.
-2. Select **Create an account** to enter full name, email, password and password confirmation. Or use **Continue with Google** / **Continue with GitHub** when the provider is enabled in Supabase.
+2. Select **Create an account** to enter full name, email, password and password confirmation. Or use **Continue with Google** when Google sign-in is enabled in Supabase.
 3. Use **Sign in** with email/password for an existing account. Use **Forgot password?** for Supabase email recovery.
-4. Local development may instead use the local studio token printed by `python run.py` from `backend/`; hosted multi-user operation should use Supabase Auth.
+4. Sign-in requires Supabase Auth in both local development and hosted deployments.
 
-OAuth buttons depend on Supabase's provider settings, provider credentials, callback URLs and allowed redirects. Lumina cannot enable an OAuth provider just by showing its button.
+Google sign-in depends on Supabase's provider settings, provider credentials, callback URL and allowed redirects. Lumina cannot enable an OAuth provider just by showing its button.
 
 ### Profile and preferences
 

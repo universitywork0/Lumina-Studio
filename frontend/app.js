@@ -32,15 +32,9 @@ let activeWorkspace = localStorage.getItem('lumina_workspace') || '';
 let templates = [];
 let API = import.meta.env.VITE_API_URL || localStorage.getItem('lumina_api') || '';
 let TOKEN = localStorage.getItem('lumina_token') || '';
-const localAccessToken = new URLSearchParams(location.hash.slice(1)).get('token');
 const invitationToken = new URLSearchParams(location.search).get('invite') || new URLSearchParams(location.hash.slice(1)).get('invite');
 const reviewToken = new URLSearchParams(location.search).get('review');
 const reviewJob = new URLSearchParams(location.search).get('job');
-if (localAccessToken) {
-  TOKEN = localAccessToken;
-  localStorage.setItem('lumina_token', TOKEN);
-  history.replaceState(null, '', location.pathname + location.search);
-}
 const state = { format: 'short', job: null, agents: {}, meta: [], terminal: false, last: 0, abort: null, scenesCard: null };
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3600); }
@@ -53,8 +47,17 @@ function authNotice(message, error = false) {
 function setAuthMode(mode) {
   authMode = mode;
   const signup = mode === 'signup';
-  $('#auth-title').textContent = signup ? 'Make room for your next idea.' : 'Good to see you again.';
-  $('#auth-description').textContent = signup ? 'Create your account and start building your studio.' : 'Sign in to pick up where your next story begins.';
+  document.querySelectorAll('.password-toggle').forEach(button => {
+    const input = document.getElementById(button.dataset.target);
+    if (!input) return;
+    input.type = 'password';
+    button.textContent = 'Show';
+    button.setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-label', `Show ${input.id === 'auth-confirm' ? 'confirmation password' : 'password'}`);
+  });
+  $('#auth-kicker').textContent = signup ? 'START SOMETHING GOOD' : 'WELCOME BACK';
+  $('#auth-title').textContent = signup ? 'Your next big idea starts here.' : 'Good to see you again.';
+  $('#auth-description').textContent = signup ? 'Create your account and bring your next story to life.' : 'Sign in to pick up where your next story begins.';
   $('#auth-name-wrap').hidden = !signup;
   $('#auth-confirm-wrap').hidden = !signup;
   $('#auth-password').autocomplete = signup ? 'new-password' : 'current-password';
@@ -68,8 +71,10 @@ function showAuth() {
   $('#auth-shell').hidden = false;
   $('#app-header').hidden = true;
   $('#app-shell').hidden = true;
-  $('#local-auth').hidden = !!supabase;
-  if (!supabase) authNotice('Connect Supabase to enable account sign-in. For local development, use your studio access token below.');
+  $('#auth-google').hidden = !supabase;
+  $('.oauth-row').hidden = !supabase;
+  $('.auth-divider').hidden = !supabase;
+  setAuthMode(authMode);
 }
 async function loadAccountData(user) {
   if (!supabase || !user) return;
@@ -140,18 +145,20 @@ function applyPreferences() {
   if ($('#topic') && prefs.autosave_topic) $('#topic').value = localStorage.getItem('lumina_topic_draft') || '';
 }
 function startOAuth(provider) {
-  if (!supabase) { authNotice('Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable account sign-in.', true); return; }
+  if (!supabase) { authNotice('Account sign-in is currently unavailable. Please contact your administrator.', true); return; }
   supabase.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin + window.location.pathname } })
     .then(({ error }) => { if (error) authNotice(error.message, true); })
     .catch(error => authNotice(error.message || 'Could not start sign-in.', true));
 }
 async function submitAuth(event) {
   event.preventDefault();
-  if (!supabase) { authNotice('Supabase is not configured. Use the local access-token option below.', true); return; }
+  if (!supabase) { authNotice('Account sign-in is currently unavailable. Please contact your administrator.', true); return; }
   const email = $('#auth-email').value.trim();
   const password = $('#auth-password').value;
   const submit = $('#auth-submit');
   submit.disabled = true;
+  submit.setAttribute('aria-busy', 'true');
+  submit.replaceChildren(authMode === 'signup' ? 'Creating your studio…' : 'Signing you in…');
   try {
     if (!$('#auth-email').validity.valid) throw new Error('Enter a valid email address.');
     if (password.length < 8) throw new Error('Password must be at least 8 characters.');
@@ -180,7 +187,12 @@ async function submitAuth(event) {
       await showApp(data.user);
     }
   } catch (e) { authNotice(e.message || 'Sign-in failed. Please try again.', true); }
-  finally { submit.disabled = false; }
+  finally {
+    submit.disabled = false;
+    submit.removeAttribute('aria-busy');
+    submit.replaceChildren(authMode === 'signup' ? 'Create account ' : 'Sign in ',
+      h('span', { 'aria-hidden': 'true' }, '→'));
+  }
 }
 async function api(method, path, body) {
   let res;
@@ -1291,25 +1303,27 @@ async function refreshStatus() {
 // ------------------------------------------------------------------------ init
 function init() {
   $('#year').textContent = new Date().getFullYear();
+  $('#app-year').textContent = new Date().getFullYear();
   setAuthMode('signin');
   if (reviewToken && reviewJob) { initPublicReview(); return; }
   $('#auth-form').addEventListener('submit', submitAuth);
   $('#auth-switch').addEventListener('click', () => setAuthMode(authMode === 'signin' ? 'signup' : 'signin'));
+  document.querySelectorAll('.password-toggle').forEach(button => button.addEventListener('click', () => {
+    const input = document.getElementById(button.dataset.target);
+    if (!input) return;
+    const visible = input.type === 'password';
+    input.type = visible ? 'text' : 'password';
+    button.textContent = visible ? 'Hide' : 'Show';
+    button.setAttribute('aria-label', `${visible ? 'Hide' : 'Show'} ${input.id === 'auth-confirm' ? 'confirmation password' : 'password'}`);
+    button.setAttribute('aria-pressed', String(visible));
+  }));
   $('#auth-google').addEventListener('click', () => startOAuth('google'));
-  $('#auth-github').addEventListener('click', () => startOAuth('github'));
   $('#auth-forgot').addEventListener('click', async () => {
-    if (!supabase) return authNotice('Supabase is not configured.', true);
+    if (!supabase) return authNotice('Account sign-in is currently unavailable. Please contact your administrator.', true);
     const email = $('#auth-email').value.trim();
     if (!email) return authNotice('Enter your email address first.');
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname });
     authNotice(error ? error.message : 'If an account exists for that address, a password reset email is on its way.', !!error);
-  });
-  $('#local-connect').addEventListener('click', async () => {
-    const value = $('#local-token').value.trim();
-    if (!value) return authNotice('Paste the local access token printed by python run.py.', true);
-    TOKEN = value;
-    localStorage.setItem('lumina_token', TOKEN);
-    await showApp(null);
   });
   $('#btn-signout').addEventListener('click', async () => {
     if (supabase) {
@@ -1433,7 +1447,6 @@ function init() {
     }).catch(e => authNotice(e.message, true));
   } else {
     showAuth();
-    if (TOKEN) showApp(null);
   }
   setInterval(() => { if (!$('#app-shell').hidden && document.visibilityState === 'visible') refreshStatus(); }, 30000);
 }

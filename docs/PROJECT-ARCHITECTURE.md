@@ -8,7 +8,7 @@ The frontend source is deployed from `frontend/`. `backend/web/` is a synchroniz
 
 ```text
 Browser (Vite static files)
-  ├─ Supabase Auth (email/password, Google, GitHub)
+  ├─ Supabase Auth (email/password, Google)
   └─ Bearer Supabase access token ── HTTPS ──> Python API (Railway)
                                                ├─ JWT validation / account controls
                                                ├─ PostgreSQL records (or local SQLite)

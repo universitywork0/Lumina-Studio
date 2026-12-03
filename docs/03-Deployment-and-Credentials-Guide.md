@@ -15,8 +15,8 @@ This repository does not make the Python/FFmpeg job worker into a Vercel Functio
 ## 2. Configure Supabase
 
 1. Create a Supabase project and run the profile/settings migration in `backend/supabase/migrations/` using the Supabase SQL Editor.
-2. Enable email/password. If desired, enable Google and GitHub and supply credentials from those providers.
-3. Configure each OAuth provider's callback URL using the URL Supabase displays.
+2. Enable email/password and, if desired, Google sign-in with its provider credentials.
+3. Configure Google's callback URL using the URL Supabase displays.
 4. Set Supabase **Site URL** and allowed redirect URLs for the exact frontend domain and local development URL.
 5. Copy the project URL and publishable/anon key to the frontend build variables.
 6. Create the intended owner account. Obtain its Auth UUID from the trusted Supabase dashboard; configure it only on the backend as `LUMINA_SUPER_ADMIN_USER_ID`.

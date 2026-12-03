@@ -23,7 +23,7 @@ Lumina Studio is an all-in-one video studio with **36 cooperating agents**. It w
    ```
 3. Get provider keys and paste them in the app's Settings, or into `backend/.env`
 4. From `backend/`, check everything with `python run.py doctor`, then start the API with `python run.py --no-browser`.
-5. In a second terminal, run `cd frontend`, `npm install`, and `npm run dev`; open the local URL Vite prints. Paste the local access token printed by the backend if using local-token sign-in.
+5. In a second terminal, run `cd frontend`, `npm install`, and `npm run dev`; open the local URL Vite prints. Configure Supabase Auth and the frontend variables to sign in.
 
 ## The guides
 
@@ -39,6 +39,7 @@ Lumina Studio is an all-in-one video studio with **36 cooperating agents**. It w
 | [docs/01-Admin-and-AI-Agent-Master-Guide.md](docs/01-Admin-and-AI-Agent-Master-Guide.md) | Single-owner administration and behavior of all 36 agents |
 | [docs/02-Complete-Application-User-Guide.md](docs/02-Complete-Application-User-Guide.md) | End-user workflows, features and troubleshooting |
 | [docs/03-Deployment-and-Credentials-Guide.md](docs/03-Deployment-and-Credentials-Guide.md) | Vercel, Railway, Cloudflare and credential configuration |
+| [frontend/public/privacy.html](frontend/public/privacy.html) / [frontend/public/terms.html](frontend/public/terms.html) / [frontend/public/contact.html](frontend/public/contact.html) | Public Privacy Policy, Terms of Service and Contact pages |
 | [docs/PROJECT-ARCHITECTURE.md](docs/PROJECT-ARCHITECTURE.md) | Runtime, request flow, data stores and source layout |
 | [docs/SECURITY-AND-ADMIN-PERMISSIONS.md](docs/SECURITY-AND-ADMIN-PERMISSIONS.md) | Owner bootstrap, role grants and security limitations |
 | [docs/DEPLOYMENT-CHECKLIST.md](docs/DEPLOYMENT-CHECKLIST.md) | Production launch and post-deployment checks |

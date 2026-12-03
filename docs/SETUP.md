@@ -83,7 +83,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. If using local-token sign-in, paste the token printed by the backend. For Supabase sign-in, configure the Vite variables in `frontend/.env.local`.
+Open the local URL printed by Vite. Configure Supabase Auth and the Vite variables in `frontend/.env.local` to sign in.
 
 ## 6. Make your first video
 
