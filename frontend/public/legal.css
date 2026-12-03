@@ -1,0 +1,99 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b1014;
+  --line: #253138;
+  --muted: #91a0a8;
+  --accent: #92c9ae;
+  --accent-strong: #b4e1c9;
+  --shadow: 0 20px 70px #0005;
+  font-family: "DM Sans", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: radial-gradient(ellipse at 10% 0%, #1e322d 0, transparent 36%), var(--bg);
+  color: #e9eef2;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+a { color: inherit; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.legal-page { width: min(900px, calc(100% - 32px)); margin: 28px auto 56px; }
+.legal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.legal-nav-brand { display: flex; align-items: center; gap: 10px; font-weight: 750; text-decoration: none; }
+.legal-nav-brand img { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; }
+.legal-nav-links { display: flex; flex-wrap: wrap; gap: 18px; color: var(--muted); font-size: 12px; }
+.legal-nav-links a,.legal-content a,.legal-footer a { color: var(--accent-strong); text-underline-offset: 3px; }
+.legal-card {
+  padding: clamp(22px, 5vw, 48px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(155deg, #151d1b, #121917 68%);
+  box-shadow: var(--shadow);
+}
+.legal-eyebrow { margin: 0 0 10px; color: var(--accent); font-size: 10px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+.legal-card h1 { margin: 0; font-size: clamp(34px, 6vw, 48px); line-height: 1.1; letter-spacing: -.055em; }
+.legal-updated { margin: 10px 0 24px; color: var(--muted); font-size: 12px; }
+.legal-intro { padding: 16px 18px; border-left: 3px solid var(--accent); background: #92c9ae0c; color: #c9d4cd; }
+.legal-content { color: #c3cdc6; font-size: 14px; line-height: 1.8; }
+.legal-content h2 { margin: 28px 0 8px; color: #eff4ef; font-size: 19px; letter-spacing: -.025em; }
+.legal-content p { margin: 8px 0; }
+.legal-content ul { padding-left: 22px; }
+.legal-content li { margin: 5px 0; padding-left: 3px; }
+.legal-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin: 20px 2px; color: var(--muted); font-size: 11px; }
+
+.contact-hero {
+  padding: clamp(26px, 5vw, 46px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 90% 0%, #31534348 0, transparent 45%), linear-gradient(155deg, #151d1b, #121917 68%);
+  box-shadow: var(--shadow);
+}
+.contact-hero h1 { max-width: 620px; margin: 8px 0 12px; font-size: clamp(38px, 7vw, 58px); line-height: 1.04; letter-spacing: -.06em; }
+.contact-hero > p:not(.legal-eyebrow) { max-width: 620px; color: #aab8af; font-size: 15px; line-height: 1.8; }
+.contact-email {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 18px;
+  border: 1px solid #c9e6d0;
+  border-radius: 10px;
+  background: linear-gradient(120deg, #d2e8d2, #a8d1b2);
+  color: #18271d;
+  font-size: 13px;
+  font-weight: 750;
+  text-decoration: none;
+}
+.contact-email:hover { filter: brightness(1.05); transform: translateY(-1px); }
+.contact-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.contact-card { padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: #11181d; }
+.contact-card h2 { margin: 0 0 8px; color: #eff4ef; font-size: 16px; }
+.contact-card p { min-height: 72px; margin: 0 0 14px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.contact-card a { color: var(--accent-strong); font-size: 12px; font-weight: 700; text-underline-offset: 3px; }
+.contact-note { margin-top: 16px; padding: 14px 16px; border: 1px solid #e5ae7940; border-radius: 10px; background: #e5ae790d; color: #d4c2aa; font-size: 12px; line-height: 1.7; }
+
+@media (max-width: 760px) {
+  .contact-grid { grid-template-columns: 1fr; }
+  .contact-card p { min-height: 0; }
+}
+@media (max-width: 560px) {
+  .legal-page { width: calc(100% - 22px); margin-top: 12px; }
+  .legal-nav { align-items: flex-start; flex-direction: column; }
+  .legal-card { padding: 22px 18px; }
+  .legal-footer { flex-direction: column; gap: 8px; }
+}

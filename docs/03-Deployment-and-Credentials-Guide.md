@@ -26,7 +26,7 @@ JWT signing: asymmetric Supabase tokens use the Supabase JWKS endpoint; configur
 
 ## 3. Railway backend deployment
 
-1. Create a Railway project, set its **Root Directory** to `backend`, and deploy using `backend/Dockerfile` and `backend/railway.json`.
+1. Create a Railway project, set its **Root Directory** to `backend`, and use the `Dockerfile` and `railway.json` in that service root.
 2. Provision PostgreSQL and attach a persistent volume mounted at `/data`.
 3. Set the required environment variables in the backend service (table below). Set `REQUIRE_POSTGRES=true` and `REQUIRE_SUPABASE_AUTH=true` for a production deployment.
 4. Set the API's exact frontend origin in `LUMINA_ALLOWED_ORIGINS`; avoid wildcards.
@@ -36,12 +36,13 @@ JWT signing: asymmetric Supabase tokens use the Supabase JWKS endpoint; configur
 
 The Railway service must have FFmpeg installed (provided by the Dockerfile), write access to `/data`, outbound HTTPS to configured providers, and private network access to PostgreSQL. Consider worker resource limits: Long videos consume CPU, disk, network bandwidth and time.
 
-The Dockerfile also builds the browser client from `backend/web/` and serves it
-from Railway. Set the `VITE_*` values below as Railway variables so they are
-available at Docker build time; leave `VITE_API_URL` empty to use the same
-Railway service. These Vite values are public browser configuration. When
-deploying the separate `frontend/` site, set the same values in that host's
-build settings.
+The backend Dockerfile contains only the Python API and renderer. Deploy the
+browser client separately from `frontend/` using a second Railway service or
+the Vercel/Cloudflare Pages options below. For a Railway frontend service, set
+its Root Directory to `frontend`; Railway uses the Dockerfile and `railway.json`
+in that service root. Set all three `VITE_*` values below as frontend build
+variables. `VITE_API_URL` must be the HTTPS backend origin without a trailing
+slash. These are public browser configuration values, not secrets.
 
 ### Migration from SQLite
 

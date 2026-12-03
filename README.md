@@ -71,7 +71,7 @@ Railway service. Set `VITE_API_URL` as a frontend build argument and set
 
 ## Honest limits
 
-- **External providers not live-verified.** The 57 automated tests passed in this workspace using simulated AI, Pexels, Pixabay and Wikipedia services plus FFmpeg rendering. The project has not been deployed to Railway or verified against live provider accounts. Run `python run.py doctor` from `backend/` and verify your configured provider accounts before production.
+- **External providers not live-verified.** Backend automated tests use simulated AI, stock-media and Wikipedia services plus local FFmpeg rendering; they do not verify live provider credentials, Supabase authentication or Railway deployment. Run `python run.py doctor` from `backend/` and verify your configured provider accounts before production.
 - **Free means limited.** Free AI and stock APIs have rate limits that change. The studio paces itself, caches searches, falls back between models, and saves progress after every step, but a 30-minute video can take a long time on free tiers.
 - **Stock footage cannot illustrate everything.** Abstract or very specific topics produce looser matches. Use the footage review screen to swap clips.
 - **A low-end laptop renders slowly.** Use *Draft* quality while testing.

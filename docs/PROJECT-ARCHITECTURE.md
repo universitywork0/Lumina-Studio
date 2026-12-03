@@ -4,7 +4,7 @@
 
 Lumina is a browser-based video production application. The repository has a static Vite/JavaScript client in `frontend/`, a Python standard-library HTTP API and job service in `backend/lumina/`, AI/provider adapters, a Director plus 35 specialist agents, and an FFmpeg renderer. A video job runs in a persistent Python process; this is not a serverless rendering design.
 
-The frontend source is deployed from `frontend/`. `backend/web/` is a synchronized copy required by the existing API's static-file path. Local Python commands and tests run from `backend/`.
+The frontend source is deployed from `frontend/` as a separate static service. The backend runs only the Python API, job worker and renderer. Local Python commands and tests run from `backend/`.
 
 ```text
 Browser (Vite static files)
@@ -62,7 +62,7 @@ Schema initialization is performed by `backend/lumina/db.py`. The SQLite-to-Post
 
 ## Deployment shape
 
-For a single-host deployment, Railway's Dockerfile builds the synchronized frontend source in `backend/web/` and the Python API serves the Vite output from `/`. Alternatively, deploy `frontend/` to Vercel or Cloudflare Pages and connect it to the persistent Railway API/renderer. Railway's Python container needs FFmpeg, a persistent volume, network access to the private PostgreSQL database and HTTPS ingress. Cloudflare Workers or Vercel Functions are not replacements for the long-running Python/FFmpeg worker in this repository.
+Deploy `backend/` as the persistent Railway API/renderer service and deploy `frontend/` separately as a Railway, Vercel, or Cloudflare Pages static service. Configure the frontend's `VITE_API_URL` with the backend HTTPS origin, and allow the frontend's exact origin in backend CORS settings. Railway's Python container needs FFmpeg, a persistent volume, network access to the private PostgreSQL database and HTTPS ingress. Cloudflare Workers or Vercel Functions are not replacements for the long-running Python/FFmpeg worker in this repository.
 
 `frontend/vercel.json` contains static frontend security headers. `frontend/wrangler.toml` identifies the Pages build output. Railway's root directory is `backend/`, where `railway.json` uses the Dockerfile and checks `/api/health`. Hosting and provider prices/limits change; consult current provider plans before production use.
 
