@@ -171,7 +171,7 @@ class FootageFinder(Agent):
             if i % 5 == 0:
                 job.save_state()
         if empty == len(scenes):
-            raise RuntimeError("No footage was found for any scene. Check your Pexels/Pixabay key in Settings and your internet connection.")
+            raise RuntimeError("No footage was found for any scene. Check the backend's stock-provider configuration and internet connection.")
         if empty:
             job.warn(f"{empty} scene(s) had no matching footage; title cards will be used for them.")
         return {"scenes": len(scenes), "without_candidates": empty}

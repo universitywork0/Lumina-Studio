@@ -306,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
                 and not app.admin.feature_enabled("direct_publishing"):
             return self.error(503, "Direct publishing is temporarily disabled.")
         if app.auth.supabase_enabled:
-            if (path == "/api/settings" and method == "PUT") or (path == "/api/keys" and method == "PUT"):
+            if path == "/api/settings" and method == "PUT":
                 app.admin.require(user_id, "admin.settings.write")
             if path == "/api/backup" and method == "POST":
                 app.admin.require(user_id, "admin.backups.create")
@@ -461,7 +461,7 @@ class Handler(BaseHTTPRequestHandler):
             if not app.limiter.allow("job:" + self.ip(), app.cfg.get("server.job_creations_per_hour", 12), 3600):
                 return self.error(429, "Job limit reached for this hour (protects your free API quotas).")
             if not app.llm.available():
-                return self.error(400, "Add a free AI key in Settings first.")
+                return self.error(400, "An AI provider is not configured on the backend. Ask the administrator to configure it.")
             body = self.body()
             workspace_id = body.pop("workspace_id", None)
             if workspace_id:
@@ -533,8 +533,7 @@ class Handler(BaseHTTPRequestHandler):
             app.update_settings(self.body(), user_id)
             return self.send_json(app.settings_view())
         if path == "/api/keys" and method == "PUT":
-            app.set_keys(self.body().get("keys"), user_id)
-            return self.send_json(app.settings_view())
+            return self.error(403, "Provider credentials are managed in the backend environment, not through the studio.")
         if path == "/api/brand" and method == "GET":
             return self.send_json(app.brand_get(user_id))
         if path == "/api/brand" and method == "PUT":

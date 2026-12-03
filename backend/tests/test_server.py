@@ -154,13 +154,12 @@ class ServerTests(unittest.TestCase):
 
     def test_05_keys_never_returned(self):
         code, d, _ = call(self.base, "PUT", "/api/keys", {"keys": {"GROQ_API_KEY": "gsk_supersecretvalue1234567890abc"}}, self.token)
-        self.assertEqual(code, 200)
-        self.assertTrue(d["keys"]["GROQ_API_KEY"])
+        self.assertEqual(code, 403)
+        self.assertNotIn("keys", d)
         self.assertNotIn("supersecretvalue", json.dumps(d))
-        code, d, _ = call(self.base, "PUT", "/api/keys", {"keys": {"NOT_A_KEY": "x"}}, self.token)
-        self.assertEqual(code, 400)
-        code, d, _ = call(self.base, "PUT", "/api/keys", {"keys": {"GROQ_API_KEY": ""}}, self.token)
-        self.assertFalse(d["keys"]["GROQ_API_KEY"])
+        code, settings, _ = call(self.base, "GET", "/api/settings", token=self.token)
+        self.assertEqual(code, 200)
+        self.assertEqual(set(settings), {"voice", "render"})
 
     def test_06_brand_analytics_ideas_settings(self):
         code, d, _ = call(self.base, "PUT", "/api/brand", {"channel_name": "Deep Facts", "accent": "#12ab34", "banned_phrases": ["hey guys"]}, self.token)

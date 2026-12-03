@@ -34,19 +34,6 @@ FEATURE_DEFAULTS = {
     "workspace_collaboration": True,
     "media_library": True,
 }
-SENSITIVE_ENV_NAMES = (
-    "LUMINA_SUPER_ADMIN_USER_ID", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_URL", "SUPABASE_ANON_KEY",
-    "SUPABASE_JWT_SECRET", "LUMINA_DATABASE_URL", "DATABASE_URL", "LUMINA_TOKEN",
-    "LUMINA_FILE_SIGNING_KEY", "LUMINA_OAUTH_ENCRYPTION_KEY", "YOUTUBE_CLIENT_ID",
-    "YOUTUBE_CLIENT_SECRET", "META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION",
-    "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "RESEND_API_KEY", "RESEND_FROM_EMAIL",
-    "LUMINA_PUBLIC_URL", "LUMINA_FRONTEND_URL", "LUMINA_ALLOWED_ORIGINS", "LUMINA_AUTH_AUDIT_SALT",
-    "LUMINA_DATA", "LUMINA_ASSETS", "FFMPEG_PATH", "FFPROBE_PATH", "PORT",
-    "REQUIRE_POSTGRES", "REQUIRE_SUPABASE_AUTH", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID",
-    "GEMINI_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "CEREBRAS_API_KEY",
-    "PEXELS_API_KEY", "PIXABAY_API_KEY",
-)
-
 ADMIN_CAPABILITIES = (
     ("global_dashboard", "Global application dashboard", "admin.dashboard.read", "available"),
     ("user_management", "Search and inspect users", "admin.users.read", "available"),
@@ -70,8 +57,7 @@ ADMIN_CAPABILITIES = (
     ("payments", "Payment monitoring", "admin.billing.read", "deferred_no_billing"),
     ("database_monitoring", "Inspect database type and connectivity", "admin.health.read", "available"),
     ("application_settings", "Read/update allow-listed runtime settings", "admin.settings.write", "available"),
-    ("integration_management", "Inspect configured integration status", "admin.settings.write", "available"),
-    ("environment_configuration", "See configured-variable presence only", "admin.settings.write", "available"),
+    ("integration_management", "Inspect connected publishing platforms", "admin.settings.write", "available"),
     ("activity_history", "Inspect global audit history", "admin.audit.read", "available"),
     ("security_monitoring", "Inspect identity, account, and admin events", "admin.audit.read", "available"),
     ("authentication_monitoring", "Inspect recently verified sessions", "admin.sessions.read", "available"),
@@ -422,11 +408,7 @@ class AdminService:
 
     def integrations(self, actor_id):
         self.require(actor_id, "admin.settings.write")
-        statuses = self.app.cfg.secret_status()
-        configured = {name: bool(os.environ.get(name)) for name in SENSITIVE_ENV_NAMES}
-        configured.update({name: statuses.get(name, False) for name in statuses})
-        return {"configured": configured,
-                "providers": self.app.publishing.capabilities(actor_id)["platforms"],
+        return {"providers": self.app.publishing.capabilities(actor_id)["platforms"],
                 "billing": {"available": False, "reason": "No payment provider is integrated; billing is deferred."}}
 
     def sessions(self, actor_id):

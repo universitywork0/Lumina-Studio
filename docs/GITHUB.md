@@ -55,7 +55,7 @@ git push
 
 ## If a key ever leaks
 
-Assume it is public. Immediately **delete or regenerate the key** in the provider's dashboard (Gemini, OpenRouter, Pexels, ...), enter the new one in Settings, then remove it from the repository history. Deleting the file in a later commit is **not** enough because the history keeps it.
+Assume it is public. Immediately **delete or regenerate the key** in the provider's dashboard (Gemini, OpenRouter, Pexels, ...), update the backend environment variable in Railway (or the ignored local `.env`), then remove it from the repository history. Deleting the file in a later commit is **not** enough because the history keeps it.
 
 ## Sharing your music or logo
 

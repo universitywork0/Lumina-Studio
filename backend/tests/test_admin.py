@@ -109,8 +109,7 @@ class AdminTests(unittest.TestCase):
         serialized = json.dumps(result)
         for secret in private_values.values():
             self.assertNotIn(secret, serialized)
-        self.assertTrue(result["configured"]["SUPABASE_SERVICE_ROLE_KEY"])
-        self.assertTrue(result["configured"]["RESEND_API_KEY"])
+        self.assertNotIn("configured", result)
 
     def test_account_state_features_and_critical_agent_protection(self):
         with patch.object(self.app.admin, "_auth_admin", return_value={}) as auth_admin:

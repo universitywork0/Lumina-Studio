@@ -219,8 +219,8 @@ class LLM:
         say = status or (lambda s: None)
         chain = self.chain()
         if not chain:
-            raise LLMUnavailable("No AI model is available. Add a free key in Settings (Gemini or OpenRouter) "
-                                 "or start Ollama.")
+            raise LLMUnavailable("No AI model is available. Configure an AI provider in the backend environment "
+                                 "or start a local Ollama server.")
         max_tokens = max_tokens or self.cfg.get("llm.max_tokens", 4096)
         temperature = self.cfg.get("llm.temperature", 0.7) if temperature is None else temperature
         errors = {}

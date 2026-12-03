@@ -50,9 +50,11 @@ change. Review each provider's current terms before use.
 | Footage (pick at least one) | Pexels | https://www.pexels.com/api/ |
 | | Pixabay | https://pixabay.com/api/docs/ (sign in to see your key) |
 
-Two ways to add them:
-- **In the app:** *Settings > keys* (recommended: stored only on your computer, never shown again), or
-- **In a file:** copy `backend/.env.example` to `backend/.env` (`copy .env.example .env` from inside `backend/` on Windows) and paste the keys after the `=` signs. Never upload `.env`.
+For local development, copy `backend/.env.example` to `backend/.env`
+(`copy .env.example .env` from inside `backend/` on Windows) and paste the keys
+after the `=` signs. For Railway, add them to the backend service's Variables.
+Provider secrets are intentionally not entered or displayed in the web app.
+Never upload `.env`.
 
 Rate limits and model availability vary by provider, model, region and account.
 The app applies configured request pacing and can use configured provider
@@ -71,7 +73,8 @@ Then start the API in that terminal:
 ```
 python run.py --no-browser
 ```
-Keep this terminal open. Copy the local access token it prints; it is your private password.
+Keep this terminal open. The local access token is for direct API/CLI use only;
+the web app uses Supabase sign-in and does not accept or store that token.
 
 ## 5. Start the frontend
 
@@ -111,10 +114,10 @@ Type a topic, keep **Short**, and press **Create video**. Watch the agents work 
 | `python` is not recognised | Reinstall Python and tick "Add to PATH", then reopen the terminal |
 | `ffmpeg` is not recognised | Install FFmpeg, then close and reopen the terminal |
 | The video has no voice | `pip install -r requirements.txt` (installs `edge-tts`) and check your internet |
-| "Add a free AI key" | Settings > keys, then press **Save keys** |
+| "AI provider is not configured" | Add a supported provider key to `backend/.env` or the Railway backend service Variables, then restart/redeploy the backend |
 | "No footage found" | Add a Pexels or Pixabay key; try a more concrete topic |
 | "Every AI model is rate-limited" | Wait a few minutes, or add a second AI key |
-| Browser says "Not authorised" | Run `python run.py token` and open the link, or paste the token in Settings |
+| Browser says "Not authorised" | Sign in with the configured Supabase account and check the frontend's Supabase settings |
 | Something failed halfway | Open the video in *Videos* and press **Retry**: finished steps are not repeated |
 
 Errors are written to `backend/data/logs/errors.log` (keys are removed from it automatically).

@@ -77,9 +77,9 @@ class QuotaManager(Agent):
 
     def run(self, job, phase=None):
         if not job.llm.available():
-            raise RuntimeError("No AI model is available. Open Settings and add a free Gemini or OpenRouter key.")
+            raise RuntimeError("AI providers are unavailable. Ask your administrator to check the backend configuration.")
         if not job.stock.sources() or not job.stock.has_main_source():
-            job.warn("No Pexels or Pixabay key found: only Wikimedia photos can be used. Add a free Pexels key in Settings.")
+            job.warn("No external stock-footage source is available; Wikimedia images may be used instead.")
         scenes = int(job.target_seconds / (5.0 if job.is_short else 10.5)) + 1
         need = {"pexels": scenes * 2, "pixabay": scenes}
         st = job.quota.status()

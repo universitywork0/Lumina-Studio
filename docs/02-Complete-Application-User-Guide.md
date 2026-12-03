@@ -67,7 +67,7 @@ When Resend is configured, Lumina can send a “package ready” review notice a
 | Media | Upload/reuse media with licence and attribution notes; honor upload limits |
 | Workspace | Create/select workspaces; owner invites editors/reviewers, inspects roster and manages invitations |
 | Experiments | Record thumbnail variants and enter observed metrics manually; not an external platform A/B test |
-| Settings | Local/server connection, output quality/voice/captions, channel profile, analytics import, storage and audit export; shared API keys/output configuration require an admin grant in hosted multi-user mode |
+| Settings | Output quality/voice/captions (admin-only), channel profile, analytics import, account preferences, storage summary, and permitted data actions; provider secrets and server connection details are never displayed |
 | Profile | Edit profile information/preferences stored by Supabase |
 | Admin | Owner/admin-only control center; unauthorized requests are rejected by the backend |
 
@@ -92,13 +92,13 @@ The application owner can disable/suspend accounts. Deleting a Supabase Auth acc
 | Sign-in button unavailable/fails | Frontend Supabase URL/key, Auth providers, provider callback URLs and allowed redirects |
 | API says unauthorized | Sign in again; confirm `VITE_API_URL` and that Supabase issuer/JWT configuration match |
 | API reports origin blocked | Add the exact frontend origin to backend `LUMINA_ALLOWED_ORIGINS` |
-| Preflight says model unavailable | Configure at least one supported AI provider key on the server or app Settings |
+| Preflight says model unavailable | Configure at least one supported AI provider key in the backend environment |
 | No useful footage | Configure Pexels/Pixabay as appropriate; revise broad/abstract query |
 | Job stops midway | Read the visible error, check server logs/provider quota/disk/FFmpeg, then retry |
 | Video is slow | Rendering is CPU-intensive; use Draft quality and test with a Short |
 | Direct publish unavailable | Check OAuth credentials, HTTPS callback URLs, app review/scopes, eligible account and encryption key |
 | No emails arrive | Verify Resend API key, verified sender, destination email and notification outbox status |
-| Admin button missing | Only permitted signed-in identities see it. Set the correct owner UUID in backend config and ensure it was configured before restart |
+| Admin button missing | Only permitted signed-in identities see it. Set `LUMINA_SUPER_ADMIN_USER_ID` to the owner's Supabase Auth UUID in the backend environment, then restart |
 | Backup restore needed | Stop writes and use the manual recovery process; the UI does not replace a production database in place |
 
 ## 9. FAQ

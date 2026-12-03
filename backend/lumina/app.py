@@ -483,11 +483,11 @@ class App:
             {"name": "Job settings", "status": "ready", "detail": f"{params['format']} · "
              f"{params.get('seconds', params.get('minutes'))}"},
             {"name": "AI provider", "status": "ready" if ai_ready else "blocked",
-             "detail": "A configured AI provider is available." if ai_ready else "Add an AI provider key in Settings."},
+             "detail": "A configured AI provider is available." if ai_ready else "Configure an AI provider in the backend environment."},
             {"name": "FFmpeg", "status": "ready" if ffmpeg_ready else "blocked",
              "detail": "FFmpeg is available." if ffmpeg_ready else "Install FFmpeg and restart the studio."},
             {"name": "Footage sources", "status": "ready" if stock_ready else "warning",
-             "detail": "Stock footage API configured." if stock_ready else "Only Wikimedia image search is available; add Pexels or Pixabay for more footage."},
+             "detail": "Stock footage API configured." if stock_ready else "Only Wikimedia image search is available; configure a stock provider in the backend environment for more footage."},
             {"name": "Free disk space", "status": "ready" if disk.free >= 512 * 1024 * 1024 else "blocked",
              "detail": f"{disk.free / (1024 ** 3):.1f} GB available."},
         ]
@@ -1271,19 +1271,7 @@ class App:
                 "stock": self.stock.sources(), "voice_engines": self.narration.providers()}
 
     def settings_view(self):
-        return {"keys": self.cfg.secret_status(), "voice": self.cfg.get("voice"), "render": self.cfg.get("render"),
-                "audio": self.cfg.get("audio"), "limits": self.cfg.get("limits"), "quota": self.quota.status(),
-                "llm_usage": self.llm.usage_today(), "voice_engines": self.narration.providers(),
-                "music_files": len([p for p in (self.cfg.assets / "music").rglob("*") if p.suffix.lower() in (".mp3", ".wav", ".m4a", ".ogg", ".flac")]),
-                "logo": (self.cfg.assets / "brand" / "logo.png").exists()}
-
-    def set_keys(self, keys, user_id="local"):
-        for name, val in (keys or {}).items():
-            self.cfg.set_secret(name, str(val))
-            self.db.audit(user_id, "set_key", name, user_id)
-        security.register_secrets(self.cfg.all_secret_values())
-        self.llm.reset_chain()
-        self.llm.dead.clear()
+        return {"voice": self.cfg.get("voice"), "render": self.cfg.get("render")}
 
     def update_settings(self, data, user_id="local"):
         allowed = {"render.quality": ("draft", "standard", "high"), "voice.rate": None, "voice.voice": None,

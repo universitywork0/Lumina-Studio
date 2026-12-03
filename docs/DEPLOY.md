@@ -55,8 +55,8 @@ application records.
    | `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | TikTok app with Content Posting API access |
    | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` | Resend API key and verified sender address |
 
-   Set any AI and stock-provider keys in Lumina's Settings or the backend
-   service environment. Supabase asymmetric signing keys are verified using
+   Set AI and stock-provider keys only in the backend service environment.
+   The web app does not accept or display provider secrets. Supabase asymmetric signing keys are verified using
    Supabase's JWKS endpoint; HS256 requires `SUPABASE_JWT_SECRET`.
 4. Deploy and confirm that Railway's `/api/health` health check succeeds. Keep
    the Railway service URL; it must be HTTPS.

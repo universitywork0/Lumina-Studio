@@ -21,7 +21,8 @@ Lumina Studio is an all-in-one video studio with **36 cooperating agents**. It w
    .venv\Scripts\activate          (Mac/Linux: source .venv/bin/activate)
    pip install -r requirements.txt
    ```
-3. Get provider keys and paste them in the app's Settings, or into `backend/.env`
+3. Configure provider keys in Railway's **backend service variables**, or in
+   an ignored `backend/.env` for local development. Keys are not entered in the web app.
 4. From `backend/`, check everything with `python run.py doctor`, then start the API with `python run.py --no-browser`.
 5. In a second terminal, run `cd frontend`, `npm install`, and `npm run dev`; open the local URL Vite prints. Configure Supabase Auth and the frontend variables to sign in.
 

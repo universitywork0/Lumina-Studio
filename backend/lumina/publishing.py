@@ -460,7 +460,7 @@ class PublishingService:
         key = os.environ.get("RESEND_API_KEY", "")
         sender = os.environ.get("RESEND_FROM_EMAIL", "")
         if not key or not sender:
-            raise PublishingError("Configure RESEND_API_KEY and RESEND_FROM_EMAIL on the server to send email.")
+            raise PublishingError("Email delivery is not configured on the backend.")
         payload = json.dumps({"from": sender, "to": [recipient], "subject": subject, "html": html}).encode()
         headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
         if idempotency_key:

@@ -27,11 +27,13 @@ let profile = null;
 let appPreferences = {};
 let adminOwner = false;
 let adminCanChangeAccountStatus = false;
+let adminCanManageSettings = false;
+let adminCanCreateBackup = false;
+let adminCanReadAudit = false;
 let authMode = 'signin';
 let activeWorkspace = localStorage.getItem('lumina_workspace') || '';
 let templates = [];
-let API = import.meta.env.VITE_API_URL || localStorage.getItem('lumina_api') || '';
-let TOKEN = localStorage.getItem('lumina_token') || '';
+const API = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const invitationToken = new URLSearchParams(location.search).get('invite') || new URLSearchParams(location.hash.slice(1)).get('invite');
 const reviewToken = new URLSearchParams(location.search).get('review');
 const reviewJob = new URLSearchParams(location.search).get('job');
@@ -121,9 +123,9 @@ async function showApp(user) {
   refreshStatus().then(() => {
     const linkedJob = new URLSearchParams(location.search).get('job');
     const last = localStorage.getItem('lumina_job');
-    if (linkedJob && (TOKEN || session?.access_token)) {
+    if (linkedJob && session?.access_token) {
       api('GET', '/api/jobs/' + encodeURIComponent(linkedJob)).then(() => openJob(linkedJob)).catch(error => toast(error.message));
-    } else if (last && (TOKEN || session?.access_token) && appPreferences.remember_last_job !== false) {
+    } else if (last && session?.access_token && appPreferences.remember_last_job !== false) {
       api('GET', '/api/jobs/' + encodeURIComponent(last)).then(j => {
         if (['running', 'queued', 'awaiting_review'].includes(j.status)) openJob(last);
       }).catch(() => {});
@@ -174,7 +176,6 @@ async function submitAuth(event) {
       if (error) throw error;
       if (data.session) {
         session = data.session;
-        TOKEN = data.session.access_token;
         await showApp(data.user);
       } else {
         authNotice('Account created. Check your email to confirm your address, then sign in.');
@@ -183,7 +184,6 @@ async function submitAuth(event) {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
       session = data.session;
-      TOKEN = data.session.access_token;
       await showApp(data.user);
     }
   } catch (e) { authNotice(e.message || 'Sign-in failed. Please try again.', true); }
@@ -197,21 +197,21 @@ async function submitAuth(event) {
 async function api(method, path, body) {
   let res;
   try {
-    const token = session?.access_token || TOKEN;
+    const token = session?.access_token || '';
     res = await fetch(API + path, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-  } catch (e) { throw new Error('Cannot reach the studio server. Is it running? (' + (API || 'this page\'s server') + ')'); }
+  } catch (e) { throw new Error('Cannot reach the studio service. Check the connection and try again.'); }
   if (res.status === 405) {
     throw new Error('The studio API returned HTTP 405. Set VITE_API_URL on the frontend service to your backend Railway URL, then rebuild and redeploy the frontend.');
   }
   if (!(res.headers.get('content-type') || '').toLowerCase().includes('application/json')) {
-    throw new Error('The configured studio URL did not return the JSON API. Set VITE_API_URL on the frontend service to your backend Railway URL, then rebuild and redeploy the frontend.');
+    throw new Error('The configured studio service did not return the JSON API. Check the frontend deployment configuration and try again.');
   }
   let data = {};
   try { data = await res.json(); }
   catch (e) { throw new Error('The studio API returned invalid JSON. Check the backend service URL and deployment logs.'); }
   if (res.status === 401) {
     if (supabase) { await supabase.auth.signOut(); session = null; showAuth(); }
-    else openSettings(true);
+    else { session = null; showAuth(); authNotice('Your session expired. Please sign in again.', true); }
     throw new Error('Your session expired. Please sign in again.');
   }
   if (!res.ok) throw new Error(data.error || ('Request failed (' + res.status + ')'));
@@ -219,7 +219,7 @@ async function api(method, path, body) {
 }
 async function downloadAudit() {
   const res = await fetch(API + '/api/audit/export', {
-    headers: { Authorization: 'Bearer ' + (session?.access_token || TOKEN) }
+    headers: { Authorization: 'Bearer ' + (session?.access_token || '') }
   });
   if (!res.ok) {
     let data = {};
@@ -341,7 +341,7 @@ async function stream(id) {
   const ctl = new AbortController(); state.abort = ctl;
   while (!state.terminal && state.job === id && !ctl.signal.aborted) {
     try {
-      const res = await fetch(`${API}/api/jobs/${id}/stream?after=${state.last}`, { headers: { Authorization: 'Bearer ' + (session?.access_token || TOKEN) }, signal: ctl.signal });
+      const res = await fetch(`${API}/api/jobs/${id}/stream?after=${state.last}`, { headers: { Authorization: 'Bearer ' + (session?.access_token || '') }, signal: ctl.signal });
       if (!res.ok) throw new Error('stream ' + res.status);
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
       for (;;) {
@@ -585,7 +585,7 @@ async function renderPublishingPanel(job) {
     h('label', { class: 'field' }, 'Results email', email),
     h('p', { class: 'hint' }, capabilities.resend_configured
       ? 'Resend is configured. Lumina emails when the review package is ready and after publishing results are available.'
-      : 'Publishing emails are paused until RESEND_API_KEY and RESEND_FROM_EMAIL are configured on the server.'),
+      : 'Publishing emails are paused until the administrator configures the mail service.'),
     h('button', { class: 'ghost', onclick: async () => {
       try { await api('PUT', '/api/publishing/preferences', { notification_email: email.value.trim() });
         toast('Publishing email preference saved.'); } catch (error) { toast(error.message); }
@@ -600,9 +600,28 @@ async function renderPublishingPanel(job) {
 }
 
 // --------------------------------------------------------------------- dialogs
-function dlg(id, build) { const d = $('#' + id); build($('.dlg', d)); if (!d.open) d.showModal(); d.addEventListener('click', e => { if (e.target === d) d.close(); }, { once: true }); }
+const backdropDialogs = new WeakSet();
+function dlg(id, build) {
+  const d = $('#' + id);
+  build($('.dlg', d));
+  if (!d.open) d.showModal();
+  if (!backdropDialogs.has(d)) {
+    d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    backdropDialogs.add(d);
+  }
+}
+function loadingDialog(id, title) {
+  dlg(id, body => body.replaceChildren(h('h2', {}, title), h('p', { class: 'muted' }, 'Loading…')));
+}
+function dialogError(id, title, error) {
+  dlg(id, body => body.replaceChildren(h('h2', {}, title), h('p', { class: 'admin-error' }, error.message),
+    h('button', { class: 'ghost', onclick: () => $('#' + id).close() }, 'Close')));
+}
 async function openJobs() {
-  let list = []; try { list = (await api('GET', '/api/jobs')).jobs; } catch (e) { toast(e.message); return; }
+  loadingDialog('dlg-jobs', 'Your videos');
+  let list;
+  try { list = (await api('GET', '/api/jobs')).jobs; }
+  catch (error) { return dialogError('dlg-jobs', 'Your videos', error); }
   dlg('dlg-jobs', body => { body.replaceChildren(h('h2', {}, 'Your videos'), ...(list.length ? list.map(j => h('div', { class: 'jobrow', onclick: () => { $('#dlg-jobs').close(); openJob(j.id); } },
     h('div', { style: 'flex:1' }, j.topic, h('div', { class: 'muted' }, new Date(j.created * 1000).toLocaleString() + ' · ' + j.format + (j.parent ? ' · clip' : ''))), h('span', { class: 'st' }, j.status)))
     : [h('p', { class: 'muted' }, 'Nothing yet. Create your first video!')])); });
@@ -630,9 +649,10 @@ async function openVersions() {
   });
 }
 async function openCalendar() {
+  loadingDialog('dlg-calendar', 'Content calendar');
   let items;
   try { items = (await api('GET', '/api/calendar')).items; }
-  catch (error) { return toast(error.message); }
+  catch (error) { return dialogError('dlg-calendar', 'Content calendar', error); }
   dlg('dlg-calendar', body => {
     body.replaceChildren(h('h2', {}, 'Content calendar'),
       ...(items.length ? items.map(item => h('div', { class: 'jobrow' },
@@ -643,9 +663,10 @@ async function openCalendar() {
   });
 }
 async function openExperiments() {
+  loadingDialog('dlg-experiments', 'Experiments');
   let experiments;
   try { experiments = (await api('GET', '/api/experiments')).experiments; }
-  catch (error) { return toast(error.message); }
+  catch (error) { return dialogError('dlg-experiments', 'Experiments', error); }
   dlg('dlg-experiments', body => {
     body.replaceChildren(h('h2', {}, 'Experiments'),
       ...(experiments.length ? experiments.map(exp => {
@@ -668,13 +689,19 @@ async function openExperiments() {
                 toast('Experiment results saved.');
               } catch (error) { toast(error.message); }
             } }, 'Save results')));
-      }) : [h('p', { class: 'muted' }, 'Thumbnail tests are prepared when a video is produced. Track results here.')]));
+      }) : [h('p', { class: 'muted' }, 'Thumbnail experiments are created automatically when a video is produced. Create a video to start tracking results.'),
+        h('button', { class: 'primary', onclick: () => {
+          $('#dlg-experiments').close();
+          $('#create').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          $('#topic').focus();
+        } }, 'Create a video')]));
   });
 }
 async function openWorkspaces() {
+  loadingDialog('dlg-workspaces', 'Workspaces');
   let workspaces;
   try { workspaces = (await api('GET', '/api/workspaces')).workspaces; }
-  catch (error) { return toast(error.message); }
+  catch (error) { return dialogError('dlg-workspaces', 'Workspaces', error); }
   dlg('dlg-workspaces', body => {
     const list = h('div');
     const manage = async workspace => {
@@ -750,9 +777,10 @@ async function openWorkspaces() {
   });
 }
 async function openLibrary() {
+  loadingDialog('dlg-library', 'Media library');
   let media;
   try { media = (await api('GET', '/api/media')).media; }
-  catch (error) { return toast(error.message); }
+  catch (error) { return dialogError('dlg-library', 'Media library', error); }
   dlg('dlg-library', body => {
     const upload = h('input', { type: 'file', accept: 'video/*,image/*,audio/*' });
     const license = h('input', { placeholder: 'License (optional)' });
@@ -949,37 +977,29 @@ async function openProfileSettings() {
       } }, 'Save profile')));
   });
 }
-async function openSettings(needToken) {
+async function openSettings() {
   let S = {}, B = {}, A = {}, Storage = {}, PublishingPrefs = {};
-  if (!needToken) {
-    try {
-      [S, B, A, Storage, PublishingPrefs] = await Promise.all([
-        api('GET', '/api/settings'), api('GET', '/api/brand'), api('GET', '/api/analytics'),
-        api('GET', '/api/storage'), api('GET', '/api/publishing/preferences')
-      ]);
-    } catch (e) { toast(e.message); }
+  loadingDialog('dlg-settings', 'Settings');
+  try {
+    [S, B, A, Storage, PublishingPrefs] = await Promise.all([
+      api('GET', '/api/settings'), api('GET', '/api/brand'), api('GET', '/api/analytics'),
+      api('GET', '/api/storage'), api('GET', '/api/publishing/preferences')
+    ]);
+  } catch (error) {
+    return dialogError('dlg-settings', 'Settings', error);
   }
   dlg('dlg-settings', body => {
-    const keyRows = [['GEMINI_API_KEY', 'Gemini (AI)', 'https://aistudio.google.com/apikey'], ['OPENROUTER_API_KEY', 'OpenRouter (AI)', 'https://openrouter.ai/keys'],
-      ['GROQ_API_KEY', 'Groq (AI, optional)', 'https://console.groq.com/keys'], ['CEREBRAS_API_KEY', 'Cerebras (AI, optional)', 'https://cloud.cerebras.ai'],
-      ['PEXELS_API_KEY', 'Pexels (footage)', 'https://www.pexels.com/api/'], ['PIXABAY_API_KEY', 'Pixabay (footage)', 'https://pixabay.com/api/docs/']];
-    const keyInputs = {};
-    const server = h('input', { value: API, placeholder: 'Leave empty if this page is served by your studio' });
-    const token = h('input', { type: 'password', value: TOKEN, placeholder: 'Access token from the terminal' });
     const sec = (t) => h('h3', {}, t);
     const kv = (label, input, extra) => h('div', { class: 'kv' }, h('label', {}, label), input, extra || h('span'));
-    const nodes = [h('h2', {}, 'Settings'), sec('Connection'), kv('Studio server URL', server), kv('Access token', token),
-      h('div', { class: 'row' }, h('button', { onclick: () => { API = server.value.trim().replace(/\/$/, ''); TOKEN = token.value.trim(); localStorage.setItem('lumina_api', API); localStorage.setItem('lumina_token', TOKEN); toast('Saved. Reloading…'); setTimeout(() => location.reload(), 500); } }, 'Save connection'),
-        h('button', { onclick: async () => { try { const r = await api('POST', '/api/token/rotate'); TOKEN = r.token; localStorage.setItem('lumina_token', TOKEN); token.value = TOKEN; toast('New token created. Old links stop working.'); } catch (e) { toast(e.message); } } }, 'Create a new token'))];
-    if (!needToken) {
+    const nodes = [h('h2', {}, 'Settings')];
       const notificationEmail = h('input', { type: 'email', maxlength: 254,
         value: PublishingPrefs.notification_email || '',
         placeholder: 'Use your sign-in email, or enter a different address' });
       nodes.push(sec('Publishing notifications'),
         kv('Email for ready and publishing results', notificationEmail),
         h('p', { class: 'hint' }, PublishingPrefs.resend_configured
-          ? 'Resend is configured. Lumina sends a package-ready notice and a final per-platform publishing summary.'
-          : 'Email delivery is paused until RESEND_API_KEY and RESEND_FROM_EMAIL are configured on the Railway server.'),
+          ? 'Email delivery is available for package-ready and publishing notifications.'
+          : 'Email delivery is paused until the administrator configures the mail service.'),
         h('div', { class: 'row' }, h('button', { onclick: async e => {
           e.currentTarget.disabled = true;
           try {
@@ -988,15 +1008,13 @@ async function openSettings(needToken) {
           } catch (error) { toast(error.message); }
           finally { e.currentTarget.disabled = false; }
         } }, 'Save publishing email')));
-      for (const [name, label, link] of keyRows) { const i = h('input', { type: 'password', placeholder: S.keys && S.keys[name] ? '•••• saved (type to replace)' : 'paste key' }); keyInputs[name] = i; nodes.push(kv(label, i, h('a', { href: link, target: '_blank', rel: 'noopener' }, 'get free key'))); }
-      nodes.push(h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => { const keys = {}; for (const [k, i] of Object.entries(keyInputs)) if (i.value.trim()) keys[k] = i.value.trim(); if (!Object.keys(keys).length) return toast('Nothing to save'); try { await api('PUT', '/api/keys', { keys }); toast('Keys saved securely on the server'); $('#dlg-settings').close(); refreshStatus(); } catch (e) { toast(e.message); } } }, 'Save keys')),
-        h('p', { class: 'hint' }, 'Keys are stored only on your studio server and are never shown again.'));
-      const q = h('select', {}, ...['draft', 'standard', 'high'].map(v => h('option', { value: v, selected: (S.render || {}).quality === v }, v)));
-      const voice = h('input', { value: (S.voice || {}).voice || '', placeholder: 'Auto (e.g. en-US-GuyNeural)' });
-      const cap = h('input', { type: 'checkbox', checked: !!(S.render || {}).burn_captions_long });
-      nodes.push(sec('Output'), kv('Quality', q), kv('Voice (optional)', voice), kv('Burn captions into long videos', cap),
-        h('div', { class: 'row' }, h('button', { onclick: async () => { try { await api('PUT', '/api/settings', { 'render.quality': q.value, 'voice.voice': voice.value, 'render.burn_captions_long': cap.checked }); toast('Saved'); } catch (e) { toast(e.message); } } }, 'Save output settings')),
-        h('p', { class: 'hint' }, `Voice engines: ${(S.voice_engines || []).join(', ')} · Music files: ${S.music_files} · Logo: ${S.logo ? 'yes' : 'none (add assets/brand/logo.png)'}`));
+      if (adminCanManageSettings) {
+        const q = h('select', {}, ...['draft', 'standard', 'high'].map(v => h('option', { value: v, selected: (S.render || {}).quality === v }, v)));
+        const voice = h('input', { value: (S.voice || {}).voice || '', placeholder: 'Auto' });
+        const cap = h('input', { type: 'checkbox', checked: !!(S.render || {}).burn_captions_long });
+        nodes.push(sec('Output'), kv('Quality', q), kv('Voice (optional)', voice), kv('Burn captions into long videos', cap),
+          h('div', { class: 'row' }, h('button', { onclick: async () => { try { await api('PUT', '/api/settings', { 'render.quality': q.value, 'voice.voice': voice.value, 'render.burn_captions_long': cap.checked }); toast('Saved'); } catch (e) { toast(e.message); } } }, 'Save output settings')));
+      }
       const f = {}; const bf = (k, label, v, ph) => { f[k] = h('input', { value: v || '', placeholder: ph || '' }); nodes.push(kv(label, f[k])); };
       nodes.push(sec('Your channel (brand memory)')); bf('channel_name', 'Channel name', B.channel_name); bf('niche', 'Niche', B.niche); bf('tone', 'Narration tone', B.tone); bf('audience', 'Audience', B.audience);
       bf('accent', 'Accent colour (hex)', B.accent, 'FFD23F'); bf('cta', 'Call to action', B.cta); bf('banned', 'Phrases to avoid (comma separated)', (B.banned_phrases || []).join(', '));
@@ -1015,14 +1033,12 @@ async function openSettings(needToken) {
             toast(r.imported + ' videos imported');
           } catch (e) { toast(e.message); }
         } }, 'Import')));
-      const quota = Object.entries(S.quota || {}).map(([p, v]) => `${p}: ` + Object.entries(v).map(([w, x]) => `${x.used}/${x.limit} ${w.replace('per_', '')}`).join(', ')).join(' · ');
-      const usage = (S.llm_usage || []).map(u => `${u.provider} ${u.count} requests`).join(', ') || 'none yet today';
       nodes.push(sec('Storage'), h('p', { class: 'hint' },
-        `${Storage.jobs || 0} projects · ${formatBytes(Storage.job_bytes)} project files · ${Storage.media_items || 0} media items · ${formatBytes(Storage.media_bytes)} library files · ${formatBytes(Storage.free_bytes)} free on the server`),
-        sec('Usage today'), h('p', { class: 'hint' }, 'Stock: ' + (quota || '—')), h('p', { class: 'hint' }, 'AI: ' + usage),
-        h('div', { class: 'row' },
-          h('button', { onclick: async () => { try { const r = await api('POST', '/api/backup'); toast('Backup saved: ' + r.file); } catch (e) { toast(e.message); } } }, 'Back up my data now'),
-          h('button', { onclick: async () => { try { await downloadAudit(); toast('Audit log downloaded.'); } catch (e) { toast(e.message); } } }, 'Export audit log')));
+        `${Storage.jobs || 0} projects · ${formatBytes(Storage.job_bytes)} project files · ${Storage.media_items || 0} media items · ${formatBytes(Storage.media_bytes)} library files`));
+      const adminActions = [];
+      if (adminCanCreateBackup) adminActions.push(h('button', { onclick: async () => { try { const r = await api('POST', '/api/backup'); toast('Backup saved: ' + r.file); } catch (e) { toast(e.message); } } }, 'Back up my data now'));
+      if (adminCanReadAudit) adminActions.push(h('button', { onclick: async () => { try { await downloadAudit(); toast('Audit log downloaded.'); } catch (e) { toast(e.message); } } }, 'Export audit log'));
+      if (adminActions.length) nodes.push(h('div', { class: 'row' }, ...adminActions));
       if (supabase && session?.user) {
         const preferenceControls = {};
         const addPreference = (key, label, type, choices, defaultValue = false) => {
@@ -1063,7 +1079,6 @@ async function openSettings(needToken) {
           finally { e.currentTarget.disabled = false; }
         } }, 'Save preferences')));
       }
-    }
     body.replaceChildren(...nodes);
   });
 }
@@ -1072,12 +1087,21 @@ async function loadAdminAccess() {
   button.hidden = true;
   adminOwner = false;
   adminCanChangeAccountStatus = false;
+  adminCanManageSettings = false;
+  adminCanCreateBackup = false;
+  adminCanReadAudit = false;
   if (!session?.access_token) return;
   try {
     const result = await api('GET', '/api/admin/capabilities');
     adminOwner = result.owner === true;
     adminCanChangeAccountStatus = result.capabilities.some(item =>
       item.id === 'account_activation' && item.permitted);
+    adminCanManageSettings = result.capabilities.some(item =>
+      item.id === 'application_settings' && item.permitted);
+    adminCanCreateBackup = result.capabilities.some(item =>
+      item.id === 'backup_management' && item.permitted);
+    adminCanReadAudit = result.capabilities.some(item =>
+      item.id === 'activity_history' && item.permitted);
     button.hidden = !result.capabilities.some(item => item.permitted);
   } catch (error) {
     toast('Could not verify administrator access: ' + error.message);
@@ -1231,20 +1255,13 @@ async function renderAdminSection(name, panel) {
     return;
   }
   if (name === 'Settings') {
-    const [settings, integrations] = await Promise.all([
-      api('GET', '/api/admin/settings'), api('GET', '/api/admin/integrations'),
-    ]);
-    panel.replaceChildren(h('p', { class: 'hint' }, 'Shared renderer and service settings are available in the standard Settings panel. Secrets are never returned here.'),
-      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { $('#dlg-admin').close(); openSettings(false); } }, 'Open application settings')),
-      h('h3', {}, 'Configured server variables'),
-      table(['Variable', 'Status'], Object.entries(integrations.configured).map(([key, configured]) =>
-        [key, configured ? 'Configured' : 'Not configured'])),
-      h('h3', {}, 'Safe settings summary'), h('pre', { class: 'admin-pre' }, JSON.stringify(settings, null, 2)));
+    panel.replaceChildren(h('p', { class: 'hint' }, 'Provider credentials and backend connection details are managed in Railway and are never displayed in the studio.'),
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { $('#dlg-admin').close(); openSettings(); } }, 'Open application settings')));
     return;
   }
   if (name === 'Operations') {
-    const [health, integrations, notifications, backups, errors] = await Promise.all([
-      api('GET', '/api/admin/health'), api('GET', '/api/admin/integrations'),
+    const [health, notifications, backups, errors] = await Promise.all([
+      api('GET', '/api/admin/health'),
       api('GET', '/api/admin/notifications'), api('GET', '/api/admin/backups'),
       api('GET', '/api/admin/errors'),
     ]);
@@ -1258,10 +1275,7 @@ async function renderAdminSection(name, panel) {
     panel.replaceChildren(h('div', { class: 'admin-metrics' },
       card('Database', health.database ? 'Connected' : 'Unavailable', health.database_backend),
       card('Maintenance', health.maintenance_mode ? 'Enabled' : 'Off'),
-      card('Billing', 'Deferred', integrations.billing.reason)),
-      h('h3', {}, 'Integration status'),
-      table(['Integration', 'Status'], Object.entries(integrations.configured).map(([key, configured]) =>
-        [key, configured ? 'Configured' : 'Not configured'])),
+      card('Billing', 'Deferred')),
       h('h3', {}, 'Email notifications'), table(['Type / status', 'Job', 'Attempts', 'Action'], notificationRows),
       h('h3', {}, 'Backups'),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async e => {
@@ -1302,13 +1316,16 @@ async function refreshStatus() {
     const dot = (ok, t) => h('span', {}, h('i', { class: ok ? 'ok' : '' }), t);
     el.append(dot(s.llm, 'AI'), dot(s.stock.some(x => x !== 'wikimedia'), 'Footage'), dot(s.ffmpeg, 'FFmpeg'), dot(s.voice_engines.includes('edge'), 'Voice'));
     state.meta = s.agents;
-    const hint = []; if (!s.llm) hint.push('add a free AI key'); if (!s.stock.some(x => x !== 'wikimedia')) hint.push('add a free Pexels key'); if (!s.ffmpeg) hint.push('install FFmpeg');
-    $('#create-hint').textContent = hint.length ? 'Before your first video: ' + hint.join(', ') + ' (Settings).' : '';
+    const hint = []; if (!s.llm) hint.push('AI provider not configured; ask your administrator'); if (!s.stock.some(x => x !== 'wikimedia')) hint.push('stock footage is limited to Wikimedia');
+    if (!s.ffmpeg) hint.push('video rendering is unavailable');
+    $('#create-hint').textContent = hint.length ? 'Before your first video: ' + hint.join(' · ') + '.' : '';
   } catch (e) { el.append(h('span', {}, h('i'), 'Offline')); }
 }
 
 // ------------------------------------------------------------------------ init
 function init() {
+  localStorage.removeItem('lumina_api');
+  localStorage.removeItem('lumina_token');
   $('#year').textContent = new Date().getFullYear();
   $('#app-year').textContent = new Date().getFullYear();
   setAuthMode('signin');
@@ -1338,8 +1355,6 @@ function init() {
       if (error) return toast(error.message);
     }
     session = null;
-    TOKEN = '';
-    localStorage.removeItem('lumina_token');
     profile = null;
     showAuth();
   });
@@ -1375,7 +1390,7 @@ function init() {
     catch (error) { toast(error.message); }
   });
   $('#topic').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) createJob(); });
-  $('#btn-jobs').addEventListener('click', openJobs); $('#btn-settings').addEventListener('click', () => openSettings(false)); $('#btn-ideas').addEventListener('click', openIdeas);
+  $('#btn-jobs').addEventListener('click', openJobs); $('#btn-settings').addEventListener('click', openSettings); $('#btn-ideas').addEventListener('click', openIdeas);
   $('#btn-admin').addEventListener('click', openAdminControl);
   $('#btn-profile').addEventListener('click', openProfileSettings);
   $('#btn-versions').addEventListener('click', openVersions);
@@ -1438,7 +1453,6 @@ function init() {
   if (supabase) {
     supabase.auth.onAuthStateChange((_event, nextSession) => {
       session = nextSession;
-      TOKEN = nextSession?.access_token || '';
       setTimeout(() => {
         if (session !== nextSession) return;
         if (nextSession?.user) showApp(nextSession.user);
@@ -1448,7 +1462,6 @@ function init() {
     supabase.auth.getSession().then(({ data, error }) => {
       if (error) authNotice(error.message, true);
       session = data.session;
-      TOKEN = data.session?.access_token || '';
       if (data.session?.user) showApp(data.session.user);
       else showAuth();
     }).catch(e => authNotice(e.message, true));
