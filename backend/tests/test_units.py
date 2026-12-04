@@ -491,6 +491,18 @@ class DataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             extract_json("no json here")
 
+    def test_default_ai_chain_uses_current_gemini_and_cerebras_models(self):
+        self.cfg.set_secret("GEMINI_API_KEY", "test-gemini-key")
+        self.cfg.set_secret("CEREBRAS_API_KEY", "test-cerebras-key")
+
+        chain = LLM(self.cfg, self.db).chain()
+        models = {}
+        for item in chain:
+            models.setdefault(item["provider"], []).append(item["model"])
+
+        self.assertEqual(models["gemini"], ["gemini-3.5-flash-lite", "gemini-3.6-flash"])
+        self.assertEqual(models["cerebras"], ["qwen-3.8-27b", "gpt-oss-120b"])
+
 
 class TextTests(unittest.TestCase):
     def test_captions(self):

@@ -29,14 +29,14 @@ DEFAULTS = {
     "llm": {
         "providers": [
             {"name": "gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-             "key_env": "GEMINI_API_KEY", "models": ["gemini-2.5-flash", "gemini-2.5-flash-lite"]},
+             "key_env": "GEMINI_API_KEY", "models": ["gemini-3.5-flash-lite", "gemini-3.6-flash"]},
             {"name": "openrouter", "base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY",
              "models": [], "auto_free": True, "max_auto_models": 10,
              "prefer": ["qwen", "deepseek", "gpt-oss", "llama", "nemotron", "glm", "gemma"]},
             {"name": "groq", "base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY",
              "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]},
             {"name": "cerebras", "base_url": "https://api.cerebras.ai/v1", "key_env": "CEREBRAS_API_KEY",
-             "models": ["gpt-oss-120b", "llama-3.3-70b"]},
+             "models": ["qwen-3.8-27b", "gpt-oss-120b"]},
             {"name": "cloudflare", "base_url": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1",
              "key_env": "CLOUDFLARE_API_TOKEN", "models": ["@cf/meta/llama-3.1-8b-instruct"]},
             {"name": "local", "base_url": "http://localhost:11434/v1", "key_env": None, "models": ["qwen2.5:3b"]},
