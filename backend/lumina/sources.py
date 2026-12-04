@@ -288,11 +288,12 @@ class Stock:
     def search_all(self, queries, orientation, prefer="video", want=8, allow_wiki=False, status=None):
         """Try queries from specific to generic until enough candidates are found. Returns (candidates, warnings)."""
         say = status or (lambda s: None)
+        sources = self.sources()
         found, seen, warnings = [], set(), []
         for qi, q in enumerate(queries):
             kinds = ["video", "photo"] if prefer == "video" else ["photo", "video"]
             for kind in kinds:
-                for src in self.sources():
+                for src in sources:
                     if src == "wikimedia" and not (allow_wiki or not self.has_main_source()):
                         continue
                     try:
@@ -311,7 +312,15 @@ class Stock:
                     break
             if len(found) >= want:
                 break
-        return found, warnings
+        by_source = {source: [] for source in sources}
+        for candidate in found:
+            by_source.setdefault(candidate["source"], []).append(candidate)
+        balanced = []
+        while any(by_source.values()):
+            for source in sources:
+                if by_source[source]:
+                    balanced.append(by_source[source].pop(0))
+        return balanced, warnings
 
     # --------------------------------------------------------------- download
     def _pick_file(self, cand, target_h):

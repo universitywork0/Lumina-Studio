@@ -17,13 +17,13 @@ from lumina.agents import build_registry  # noqa: E402
 from lumina.agents.common import keywords, overlap_ratio, sentences, trim_sentences, total_words  # noqa: E402
 from lumina.agents.planning import import_analytics_csv, score_hook  # noqa: E402
 from lumina.agents.publishing import fmt_time, score_title, trim_title  # noqa: E402
-from lumina.agents.visuals import make_scenes, fallback_queries  # noqa: E402
+from lumina.agents.visuals import make_scenes, fallback_queries, Picker, FootageFinder  # noqa: E402
 from lumina.config import Config  # noqa: E402
 from lumina.app import App  # noqa: E402
 from lumina.db import DB, POSTGRES_SCHEMA, SCHEMA  # noqa: E402
 from lumina.llm import LLM, LLMUnavailable, extract_json  # noqa: E402
 from lumina.quota import Quota, QuotaExceeded  # noqa: E402
-from lumina.sources import slug_words, tokens  # noqa: E402
+from lumina.sources import slug_words, tokens, Stock  # noqa: E402
 from lumina.timeline import build_timeline  # noqa: E402
 from lumina.tts import spread  # noqa: E402
 from scripts.migrate_sqlite_to_postgres import IDENTITY_TABLES, TABLES  # noqa: E402
@@ -202,6 +202,82 @@ class DataTests(unittest.TestCase):
                          "https://ia800308.us.archive.org/download/ocean-film/ocean.mp4")
         self.assertNotIn("<b>", results[0]["title"])
         self.assertTrue(results[0]["needs_credit"])
+
+    def test_search_results_keep_each_provider_inside_candidate_limit(self):
+        stock = Stock(self.cfg, self.db, Quota(self.db, self.cfg))
+        providers = ["pexels", "pixabay", "internet_archive"]
+
+        def fake_search(source, kind, query, orientation, per_page):
+            return [{"source": source, "id": f"{source}-{i}", "kind": kind}
+                    for i in range(12)]
+
+        with patch.object(stock, "sources", return_value=providers), \
+                patch.object(stock, "search", side_effect=fake_search):
+            candidates, _ = stock.search_all(["ocean waves"], "landscape", "video", want=8)
+
+        first_fourteen_sources = {candidate["source"] for candidate in candidates[:14]}
+        self.assertEqual(first_fourteen_sources, set(providers))
+
+    def test_picker_scores_positive_footage_requirements(self):
+        from types import SimpleNamespace
+
+        job = SimpleNamespace(
+            size=(1920, 1080),
+            params={"footage_requirements": "Show underwater caves; avoid close-ups of faces."},
+        )
+        scene = {"queries": ["ocean waves"], "text": "ocean waves", "prefer": "video"}
+        common = {"source": "pexels", "kind": "video", "width": 1920, "height": 1080,
+                  "duration": 8, "query_rank": 0}
+        scene_match = {**common, "id": "scene", "tags": "ocean waves"}
+        requirement_match = {**common, "id": "requirement", "tags": "ocean waves underwater caves faces"}
+        negative_only_match = {**common, "id": "negative", "tags": "ocean waves faces"}
+
+        picker = Picker()
+        scene_score = picker.score(job, scene, scene_match, set(), set(), None)
+        requirement_score = picker.score(job, scene, requirement_match, set(), set(), None)
+        negative_only_score = picker.score(job, scene, negative_only_match, set(), set(), None)
+
+        self.assertGreater(requirement_score, scene_score)
+        self.assertEqual(negative_only_score, scene_score)
+
+    def test_footage_finder_includes_requirements_in_search_query(self):
+        from types import SimpleNamespace
+
+        class SearchStub:
+            def __init__(self):
+                self.queries = []
+
+            def search_all(self, queries, *args, **kwargs):
+                self.queries.append(queries)
+                return [{"source": "pexels", "id": "candidate"}], []
+
+        stock = SearchStub()
+        job = SimpleNamespace(
+            state={"scenes": [{"id": "scene-1", "queries": ["ocean waves"], "prefer": "video"}]},
+            params={"topic": "ocean", "footage_requirements": "Show underwater caves; avoid close-ups of faces."},
+            is_short=False, cfg=self.cfg, stock=stock,
+            check=lambda: None, progress=lambda *args: None, save_state=lambda: None, warn=lambda *args: None,
+        )
+
+        FootageFinder().run(job)
+
+        self.assertEqual(stock.queries[0][0], "ocean waves underwater caves")
+
+    def test_picker_prefers_a_different_provider_after_repeated_selections(self):
+        from types import SimpleNamespace
+
+        job = SimpleNamespace(size=(1920, 1080), params={})
+        scene = {"queries": ["ocean waves"], "text": "ocean waves", "prefer": "video"}
+        common = {"kind": "video", "width": 1920, "height": 1080, "duration": 8, "query_rank": 0,
+                  "tags": "ocean waves"}
+        pixabay = {**common, "source": "pixabay", "id": "pix"}
+        archive = {**common, "source": "internet_archive", "id": "archive"}
+        picker = Picker()
+
+        repeated_score = picker.score(job, scene, pixabay, set(), set(), None, {"pixabay": 1})
+        alternative_score = picker.score(job, scene, archive, set(), set(), None, {"pixabay": 1})
+
+        self.assertGreater(alternative_score, repeated_score)
 
     def test_analytics_summary_and_experiment_results_are_scoped(self):
         app = App(self.cfg, start_worker=False)

@@ -14,6 +14,8 @@
 6. Press **Run preflight** to check the AI provider, FFmpeg, footage-source availability, and available disk space.
 7. Press **Create video** and watch.
 
+Footage requirements now influence candidate ranking, and candidate results are interleaved across enabled providers so one provider cannot crowd out the others. Matching is based on provider titles and tags, not visual inspection; review the selected footage before rendering, especially when a requirement must be satisfied exactly.
+
 Need a topic? Press **Need ideas?** and type your niche. The studio reads what people search on YouTube and suggests specific topics.
 
 ## The live view

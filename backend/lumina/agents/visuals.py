@@ -66,6 +66,20 @@ def fallback_queries(text, topic):
     return list(dict.fromkeys(q for q in qs if q)) or [topic]
 
 
+def footage_requirement_terms(text):
+    clauses = re.split(r"[\n.;!?]+|,\s*(?=(?:avoid|without|exclude|excluding|no|not|never|don't|do not)\b)",
+                       text or "", flags=re.I)
+    positive = " ".join(clause for clause in clauses if not re.search(
+        r"\b(?:avoid|without|exclude|excluding|no|not|never|don't|do not)\b", clause, re.I))
+    ignored = {"clip", "clips", "footage", "media", "prefer", "preferred", "show", "use", "video"}
+    seen, terms = set(), []
+    for term in tokens(positive):
+        if term not in STOP and term not in ignored and term not in seen:
+            terms.append(term)
+            seen.add(term)
+    return terms
+
+
 # ----------------------------------------------------------------------- 5
 class ShotPlanner(Agent):
     id, number, title, group, kind = "shots", 5, "Shot planner", "Visuals", "ai+code"
@@ -160,7 +174,13 @@ class FootageFinder(Agent):
             job.check()
             if sc.get("candidates"):
                 continue
-            cands, warns = job.stock.search_all(sc["queries"], orient, sc["prefer"], want=want, allow_wiki=wiki_ok or sc["prefer"] == "photo" and wiki_ok)
+            queries = list(sc["queries"])
+            requirement_terms = footage_requirement_terms(job.params.get("footage_requirements", ""))
+            if requirement_terms:
+                focused_query = " ".join(dict.fromkeys([queries[0], *requirement_terms[:3]]))
+                if focused_query != queries[0]:
+                    queries.insert(0, focused_query)
+            cands, warns = job.stock.search_all(queries, orient, sc["prefer"], want=want, allow_wiki=wiki_ok or sc["prefer"] == "photo" and wiki_ok)
             if not cands:
                 cands, warns2 = job.stock.search_all([" ".join(keywords(job.params["topic"], 2)) or job.params["topic"]], orient, "video", want=want)
                 warns += warns2
@@ -202,20 +222,22 @@ class Picker(Agent):
     how = ("Scores every candidate on relevance to the scene, shape and resolution, picks the best, avoids repeating clips "
            "(in this video or earlier ones), downloads it and records its licence. Close calls can be settled by the AI.")
 
-    def score(self, job, scene, c, used_job, used_before, last):
+    def score(self, job, scene, c, used_job, used_before, last, source_counts=None):
         qt = set()
         for q in scene["queries"]:
             qt |= set(tokens(q))
         qt |= set(keywords(scene["text"], 4))
-        ct = set(tokens(c.get("tags", "") + " " + c.get("title", "")))
+        ct = set(tokens(c.get("tags", "") + " " + c.get("title", "") + " " + c.get("source", "")))
         rel = len(qt & ct) / max(3, min(len(qt), 6)) if qt else 0
         rel = min(rel, 1.0) * (1 - 0.12 * c.get("query_rank", 0))
+        requirement_terms = set(footage_requirement_terms(job.params.get("footage_requirements", "")))
+        requirement_match = len(requirement_terms & ct) / max(1, min(len(requirement_terms), 3))
         w, h = job.size
         target = w / h
         ca = (c.get("width") or w) / max(c.get("height") or h, 1)
         fit = 1 - min(1.0, abs(math.log(max(ca, 0.1) / target)))
         res = min(1.0, max(c.get("width") or 0, c.get("height") or 0) / max(w, h))
-        s = rel * 1.6 + fit * 0.35 + res * 0.2
+        s = rel * 1.6 + min(requirement_match, 1.0) * 0.5 + fit * 0.35 + res * 0.2
         s += 0.25 if c["kind"] == scene["prefer"] else 0
         if c["kind"] == "video" and c.get("duration", 0) >= 4:
             s += 0.12
@@ -224,6 +246,8 @@ class Picker(Agent):
             s -= 1.5
         if key in used_before:
             s -= 0.6
+        if source_counts:
+            s -= min(source_counts.get(c["source"], 0) * 0.28, 0.84)
         if last and c.get("author") and c.get("author") == last.get("author"):
             s -= 0.2
         if c.get("needs_credit"):
@@ -278,21 +302,25 @@ class Picker(Agent):
         scenes = job.state["scenes"]
         used_before = {(r["source"], r["asset_id"]) for r in job.db.q(
             "SELECT source, asset_id FROM used_assets WHERE user_id=?", (job.user_id,))}
-        used_job, last, ranked_by = set(), None, {}
+        used_job, last, ranked_by, source_counts, source_counts_by_scene = set(), None, {}, {}, {}
         for i, sc in enumerate(scenes):
-            ranked = sorted(sc.get("candidates", []), key=lambda c: -self.score(job, sc, c, used_job, used_before, last))
+            source_counts_by_scene[sc["id"]] = dict(source_counts)
+            ranked = sorted(sc.get("candidates", []), key=lambda c: -self.score(
+                job, sc, c, used_job, used_before, last, source_counts))
             ranked_by[sc["id"]] = ranked
             if ranked:
                 used_job.add((ranked[0]["source"], ranked[0]["id"]))
                 last = ranked[0]
+                source_counts[ranked[0]["source"]] = source_counts.get(ranked[0]["source"], 0) + 1
         # AI breaks ties in a few batches (kept small to save free-tier requests)
         close = []
         if job.cfg.get("picker_ai", True):
             for i, sc in enumerate(scenes):
                 r = ranked_by[sc["id"]]
                 if len(r) >= 2:
-                    a = self.score(job, sc, r[0], set(), used_before, None)
-                    b = self.score(job, sc, r[1], set(), used_before, None)
+                    source_counts = source_counts_by_scene[sc["id"]]
+                    a = self.score(job, sc, r[0], set(), used_before, None, source_counts)
+                    b = self.score(job, sc, r[1], set(), used_before, None, source_counts)
                     if abs(a - b) < 0.12:
                         close.append(i)
         for g in range(0, min(len(close), 30), 10):
