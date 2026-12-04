@@ -190,7 +190,11 @@ class ServerTests(unittest.TestCase):
         self.assertIn(code, (403, 404))
 
     def test_08_live_stream_and_completion(self):
-        code, d, _ = call(self.base, "POST", "/api/jobs", {"topic": "streaming the deep sea story", "format": "short", "seconds": 30}, self.token)
+        code, d, _ = call(self.base, "POST", "/api/jobs", {
+            "topic": "streaming the deep sea story", "format": "short", "seconds": 30,
+            "custom_prompt": "Tell this as a cinematic discovery story.",
+            "footage_requirements": "Prefer wide underwater footage.",
+        }, self.token)
         self.assertEqual(code, 201)
         jid = d["id"]
         events, t0 = [], time.time()
@@ -214,6 +218,8 @@ class ServerTests(unittest.TestCase):
         self.assertGreaterEqual(len(set(agents)), 20)
         code, job, _ = call(self.base, "GET", f"/api/jobs/{jid}", token=self.token)
         self.assertEqual(job["status"], "done")
+        self.assertEqual(job["params"]["custom_prompt"], "Tell this as a cinematic discovery story.")
+        self.assertEqual(job["params"]["footage_requirements"], "Prefer wide underwater footage.")
         self.assertIn("final.mp4", job["result"]["deliverables"])
         code, vid, h = call(self.base, "GET", f"/api/file/{jid}/final.mp4", token=self.token, raw=True)
         self.assertEqual(code, 200)

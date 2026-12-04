@@ -1,4 +1,4 @@
-"""Stock footage finder: Pexels, Pixabay and Wikimedia Commons (all free). Real media only, never generated."""
+"""Real media search across Pexels, Pixabay, Internet Archive and Wikimedia Commons."""
 import hashlib
 import html
 import json
@@ -10,10 +10,25 @@ from pathlib import Path
 
 from . import media
 from .quota import Quota, QuotaExceeded
-from .security import validate_download_url
+from .security import clean_untrusted, validate_download_url
 
 UA = "LuminaStudio/1.0 (+https://github.com/; contact: owner)"
 OK_LICENSE = re.compile(r"^(cc0|public domain|pd\b|cc[- ]by(?!-nc)|cc[- ]by-sa|pexels|pixabay)", re.I)
+ARCHIVE_LICENSES = {
+    "https://creativecommons.org/publicdomain/zero/1.0/": "CC0 1.0",
+    "http://creativecommons.org/publicdomain/zero/1.0/": "CC0 1.0",
+    "https://creativecommons.org/publicdomain/mark/1.0/": "Public Domain Mark 1.0",
+    "http://creativecommons.org/publicdomain/mark/1.0/": "Public Domain Mark 1.0",
+    "https://creativecommons.org/licenses/by/2.0/": "CC BY 2.0",
+    "https://creativecommons.org/licenses/by/2.5/": "CC BY 2.5",
+    "https://creativecommons.org/licenses/by/3.0/": "CC BY 3.0",
+    "https://creativecommons.org/licenses/by/4.0/": "CC BY 4.0",
+    "https://creativecommons.org/licenses/by-sa/2.0/": "CC BY-SA 2.0",
+    "https://creativecommons.org/licenses/by-sa/2.5/": "CC BY-SA 2.5",
+    "https://creativecommons.org/licenses/by-sa/3.0/": "CC BY-SA 3.0",
+    "https://creativecommons.org/licenses/by-sa/4.0/": "CC BY-SA 4.0",
+}
+ARCHIVE_VIDEO_EXTENSIONS = {".mp4"}
 MAX_DOWNLOAD = 250 * 1024 * 1024
 
 
@@ -61,6 +76,8 @@ class Stock:
             s.append("pexels")
         if self.cfg.secret("PIXABAY_API_KEY"):
             s.append("pixabay")
+        if self.cfg.get("stock.internet_archive_base"):
+            s.append("internet_archive")
         s.append("wikimedia")
         return s
 
@@ -69,12 +86,15 @@ class Stock:
 
     # ----------------------------------------------------------------- search
     def search(self, source, kind, query, orientation="landscape", per_page=8):
+        if source == "internet_archive" and kind != "video":
+            return []
         key = hashlib.sha1(f"{source}|{kind}|{query}|{orientation}|{per_page}".encode()).hexdigest()
         cached = self.quota.cache_get("s:" + key)
         if cached is not None:
             return cached
         self.quota.acquire(source if source != "wikimedia" else "wikimedia")
-        fn = {"pexels": self._pexels, "pixabay": self._pixabay, "wikimedia": self._wikimedia}[source]
+        fn = {"pexels": self._pexels, "pixabay": self._pixabay,
+              "internet_archive": self._internet_archive, "wikimedia": self._wikimedia}[source]
         out = fn(kind, query, orientation, per_page)
         self.quota.cache_set("s:" + key, out)
         return out
@@ -171,6 +191,98 @@ class Stock:
                         "width": info.get("thumbwidth") or info.get("width") or 0, "height": info.get("thumbheight") or info.get("height") or 0,
                         "duration": 0, "download": info["thumburl"], "thumb": info["thumburl"],
                         "needs_credit": bool(re.search(r"by", lic, re.I))})
+        return out
+
+    def _internet_archive(self, kind, q, orient, n):
+        if kind != "video":
+            return []
+        terms = list(dict.fromkeys(re.findall(r"[^\W_]+", q, re.UNICODE)))[:8]
+        if not terms:
+            return []
+        term_query = " OR ".join(
+            f'(title:"{term}" OR subject:"{term}" OR description:"{term}")' for term in terms)
+        license_query = " OR ".join(f'licenseurl:"{url}"' for url in ARCHIVE_LICENSES)
+        query = f"mediatype:movies AND ({term_query}) AND ({license_query})"
+        base = self.cfg.get("stock.internet_archive_base").rstrip("/")
+        params = [
+            ("q", query), ("fl[]", "identifier"), ("fl[]", "title"), ("fl[]", "creator"),
+            ("fl[]", "licenseurl"), ("fl[]", "description"), ("rows", str(max(1, min(n, 12)))),
+            ("page", "1"), ("output", "json"),
+        ]
+        result = http_json(f"{base}/advancedsearch.php?{urllib.parse.urlencode(params)}")
+        docs = result.get("response", {}).get("docs", [])
+        out = []
+        for doc in docs:
+            if not isinstance(doc, dict):
+                continue
+            identifier = str(doc.get("identifier") or "")
+            if identifier in (".", "..") or not re.fullmatch(r"[A-Za-z0-9._-]{1,200}", identifier):
+                continue
+            indexed_license = ARCHIVE_LICENSES.get(str(doc.get("licenseurl") or "").strip())
+            if not indexed_license:
+                continue
+            self.quota.acquire("internet_archive")
+            metadata = http_json(f"{base}/metadata/{urllib.parse.quote(identifier, safe='')}")
+            item = metadata.get("metadata") or {}
+            if not isinstance(item, dict):
+                continue
+            license_url = str(item.get("licenseurl") or "").strip()
+            license_name = ARCHIVE_LICENSES.get(license_url)
+            if not license_name or item.get("mediatype") != "movies":
+                continue
+            server = str(metadata.get("server") or metadata.get("d1") or "").lower().rstrip(".")
+            if not (server == "archive.org" or server.endswith(".archive.org")):
+                continue
+            files = []
+            for archive_file in metadata.get("files", []):
+                if not isinstance(archive_file, dict):
+                    continue
+                name = str(archive_file.get("name") or "")
+                segments = name.split("/")
+                if (not name or any(part in ("", ".", "..") for part in segments)
+                        or Path(name).suffix.lower() not in ARCHIVE_VIDEO_EXTENSIONS):
+                    continue
+                try:
+                    size = int(archive_file.get("size") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if size > MAX_DOWNLOAD:
+                    continue
+                path = "/".join(urllib.parse.quote(part, safe="") for part in segments)
+                url = f"https://{server}/download/{urllib.parse.quote(identifier, safe='')}/{path}"
+                try:
+                    width = max(0, int(archive_file.get("width") or item.get("width") or 0))
+                    height = max(0, int(archive_file.get("height") or item.get("height") or 0))
+                except (TypeError, ValueError):
+                    width = height = 0
+                files.append({"w": width, "h": height, "link": url, "size": size})
+            if not files:
+                continue
+            files.sort(key=lambda f: (f["h"], f["w"], f["size"]))
+            title = clean_untrusted(str(item.get("title") or doc.get("title") or ""), 160)
+            creator = item.get("creator") or doc.get("creator") or ""
+            if isinstance(creator, list):
+                creator = ", ".join(str(value) for value in creator[:3])
+            creator = clean_untrusted(str(creator), 120)
+            description = clean_untrusted(str(item.get("description") or doc.get("description") or ""), 600)
+            license_path = urllib.parse.urlparse(license_url).path.rstrip("/")
+            try:
+                duration = max(0.0, float(item.get("runtime") or 0))
+            except (TypeError, ValueError):
+                duration = 0.0
+            out.append({
+                "source": "internet_archive", "id": identifier, "kind": "video",
+                "page_url": f"https://archive.org/details/{urllib.parse.quote(identifier, safe='')}",
+                "author": creator or "Unknown", "author_url": "",
+                "license": f"{license_name} ({license_url})", "title": title or identifier,
+                "tags": f"{title} {description}".strip(),
+                "width": max((f["w"] for f in files), default=0),
+                "height": max((f["h"] for f in files), default=0),
+                "duration": duration, "files": files, "thumb": "",
+                "needs_credit": "/licenses/by" in license_path,
+            })
+            if len(out) >= max(1, min(n, 4)):
+                break
         return out
 
     def search_all(self, queries, orientation, prefer="video", want=8, allow_wiki=False, status=None):

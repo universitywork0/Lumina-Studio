@@ -265,7 +265,9 @@ function lenLabel() { $('#len-label').textContent = state.format === 'short' ? `
 function templateOptions() {
   const options = { format: state.format, language: $('#lang').value, review_script: $('#rv-script').checked,
     review_scenes: $('#rv-scenes').checked, music: $('#music').checked,
-    translate: $('#translate').value.split(/[,\s]+/).filter(Boolean) };
+    translate: $('#translate').value.split(/[,\s]+/).filter(Boolean),
+    custom_prompt: $('#custom-prompt').value.trim(),
+    footage_requirements: $('#footage-requirements').value.trim() };
   if (state.format === 'short') options.seconds = +$('#len').value;
   else { options.minutes = +$('#len').value; options.repurpose = $('#repurpose').checked ? 2 : 0; }
   return options;
@@ -289,12 +291,16 @@ function applyTemplate(template) {
   $('#music').checked = p.music !== false;
   $('#repurpose').checked = !!p.repurpose;
   $('#translate').value = (p.translate || []).join(', ');
+  $('#custom-prompt').value = p.custom_prompt || '';
+  $('#footage-requirements').value = p.footage_requirements || '';
 }
 async function createJob() {
   const topic = $('#topic').value.trim();
   if (topic.length < 3) { $('#create-hint').textContent = 'Please describe your topic (at least 3 characters).'; return; }
   const body = { topic, format: state.format, language: $('#lang').value, review_script: $('#rv-script').checked, review_scenes: $('#rv-scenes').checked,
-    music: $('#music').checked, translate: $('#translate').value.split(/[,\s]+/).filter(Boolean) };
+    music: $('#music').checked, translate: $('#translate').value.split(/[,\s]+/).filter(Boolean),
+    custom_prompt: $('#custom-prompt').value.trim(),
+    footage_requirements: $('#footage-requirements').value.trim() };
   if (activeWorkspace) body.workspace_id = activeWorkspace;
   if (state.format === 'short') body.seconds = +$('#len').value; else { body.minutes = +$('#len').value; body.repurpose = $('#repurpose').checked ? 2 : 0; }
   $('#btn-create').disabled = true;

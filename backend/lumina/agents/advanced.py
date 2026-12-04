@@ -191,7 +191,7 @@ class ProductionCostAnalyst(Agent):
             "scenes": scenes,
             "duration_seconds": seconds,
             "estimated_ai_requests": 8 + scenes // 12,
-            "estimated_stock_searches": {"pexels": scenes * 2, "pixabay": scenes},
+            "estimated_stock_searches": {"pexels": scenes * 2, "pixabay": scenes, "internet_archive": scenes},
             "estimated_render_minutes": round(max(1, seconds / 30), 1),
             "provider_cost": "Varies by provider and account plan; not charged or guaranteed by Lumina.",
         }

@@ -3,15 +3,16 @@
 ## Making a video
 
 1. Type a topic. Any niche works: "the history of coffee", "how volcanoes work", "5 habits of calm people".
-2. Choose **Short** (up to 90 s) or **Long** (up to 30 min) and drag the length slider.
-3. Pick the narration language. Under **Options** you can also:
+2. Expand **Custom video prompt and creative direction** to optionally guide style, pacing, storytelling, mood, and footage requirements. The topic remains required; the prompt supplements it.
+3. Choose **Short** (up to 90 s) or **Long** (up to 30 min) and drag the length slider.
+4. Pick the narration language. Under **Options** you can also:
    - review the script before it continues, and/or review the footage before rendering,
    - turn background music off,
    - add subtitle languages (for example `es, fr`),
    - (Long only) create 2 Shorts from the best moments.
-4. Optionally select a saved template or save the current settings as a reusable template.
-5. Press **Run preflight** to check the AI provider, FFmpeg, stock footage keys, and available disk space.
-6. Press **Create video** and watch.
+5. Optionally select a saved template or save the current settings as a reusable template. Templates include both optional prompt fields.
+6. Press **Run preflight** to check the AI provider, FFmpeg, footage-source availability, and available disk space.
+7. Press **Create video** and watch.
 
 Need a topic? Press **Need ideas?** and type your niche. The studio reads what people search on YouTube and suggests specific topics.
 
@@ -98,7 +99,7 @@ What you must do:
 
 - Make videos that give real value: a clear point of view, accurate facts, a hook, a good pace. Review scripts for your first videos. Channels that look mass-produced or repetitive risk being rejected, so **vary topics and structure, and add your own insight**.
 - Read the YouTube Partner Program requirements yourself. At the time of writing they are about **1,000 subscribers plus 4,000 public watch hours in 12 months** (or 10 million Shorts views in 90 days), with an earlier tier (roughly 500 subscribers, 3 public uploads in 90 days and 3,000 watch hours) that unlocks some features. Reports say the watch-hour bar for new applicants rises to 8,000 hours from February 2027. **Check YouTube's official page before planning.**
-- Check each stock site's licence for your use. Pexels and Pixabay allow free commercial use under their own licences, with some restrictions (for example you cannot sell unaltered copies or imply endorsement). Wikimedia items may require credit, which the studio adds.
+- Check each item's licence and terms for your use. Pexels and Pixabay have their own licences; Wikimedia items may require credit, which the studio adds. Internet Archive candidates are restricted to records declaring CC0, Public Domain Mark, CC BY, or CC BY-SA. Those declarations come from the uploader and are not independently verified, so review the item's details and rights before publishing. The studio records attribution where required by the declared licence.
 - Use sensitive topics (war, tragedy, health, finance) carefully. Avoid shocking imagery, which can limit ads.
 
 ## Free limits and how the studio protects them

@@ -57,6 +57,15 @@ def sanitize_topic(text, max_len=300):
     return text
 
 
+def sanitize_custom_prompt(text, max_len=3000):
+    if text is not None and not isinstance(text, str):
+        raise ValueError("Custom video prompt must be text.")
+    text = CONTROL_RE.sub("", text or "").strip()
+    if len(text) > max_len:
+        raise ValueError(f"Custom video prompt is too long (maximum {max_len} characters).")
+    return text
+
+
 def looks_like_injection(text):
     return bool(INJECTION_RE.search(text or ""))
 
@@ -262,6 +271,8 @@ LANGS = {"en", "es", "fr", "de", "pt", "hi", "ur", "ar", "ru", "ja", "zh", "tr",
 def validate_job_params(raw, limits):
     p = {}
     p["topic"] = sanitize_topic(raw.get("topic"))
+    p["custom_prompt"] = sanitize_custom_prompt(raw.get("custom_prompt"))
+    p["footage_requirements"] = sanitize_custom_prompt(raw.get("footage_requirements"), 1200)
     fmt = str(raw.get("format", "short")).lower()
     if fmt not in ("short", "long"):
         raise ValueError("format must be 'short' or 'long'.")

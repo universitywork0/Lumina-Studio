@@ -106,7 +106,19 @@
 <main id="app-shell" hidden>
   <section id="create" class="card">
     <h1>What is your video about?</h1>
-    <textarea id="topic" rows="2" maxlength="300" placeholder="Any topic: the history of coffee, how volcanoes work, 5 habits of calm people…"></textarea>
+    <label class="field" for="topic">Video topic
+      <textarea id="topic" rows="2" maxlength="300" placeholder="Any topic: the history of coffee, how volcanoes work, 5 habits of calm people…"></textarea>
+    </label>
+    <details class="more">
+      <summary>Custom video prompt and creative direction (optional)</summary>
+      <label class="field" for="custom-prompt">Custom video prompt
+        <textarea id="custom-prompt" rows="4" maxlength="3000" placeholder="Describe the style, storytelling, pacing, mood, or creative direction you want."></textarea>
+      </label>
+      <label class="field" for="footage-requirements">Footage requirements
+        <textarea id="footage-requirements" rows="3" maxlength="1200" placeholder="For example: prioritize public-domain archival footage, avoid identifiable faces, or use close-up nature footage."></textarea>
+      </label>
+      <p class="hint">These guide the script and footage search; provider availability and licenses still need review.</p>
+    </details>
     <div class="row">
       <div class="seg" id="format">
         <button data-v="short" class="on">Short <small>up to 90 s</small></button>

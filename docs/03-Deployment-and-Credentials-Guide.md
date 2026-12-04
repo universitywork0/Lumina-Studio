@@ -136,6 +136,8 @@ separate account-scoped workflows.
 
 AI/stock keys can also be added through app Settings where supported; on Railway, prefer backend environment variables/secret manager. Provider model availability, rate limits and charges depend on each provider plan.
 
+Pexels and Pixabay keys are optional: the backend also searches Internet Archive videos and Wikimedia Commons photos. Internet Archive results are limited to items whose records declare CC0, Public Domain Mark, CC BY, or CC BY-SA. These declarations are supplied by uploaders and are not independently verified; review each item and its rights before publishing.
+
 ### Publishing OAuth, external video URLs and email
 
 | Variable | Purpose / source | Required |

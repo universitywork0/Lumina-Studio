@@ -2,7 +2,7 @@
 
 Type a topic. Get a finished video and everything you need to publish it.
 
-Lumina Studio is an all-in-one video studio with **36 cooperating agents**. It writes the script, finds **real stock footage and photos** (Pexels, Pixabay, Wikimedia Commons), records a natural voice-over, edits everything with FFmpeg, and prepares the title, description, tags, thumbnails, subtitles and credits. **No AI-generated video or images are used.** The AI is used for research, writing and planning only.
+Lumina Studio is an all-in-one video studio with **36 cooperating agents**. It writes the script, finds **real stock footage and photos** (Pexels, Pixabay, Internet Archive and Wikimedia Commons), records a natural voice-over, edits everything with FFmpeg, and prepares the title, description, tags, thumbnails, subtitles and credits. **No AI-generated video or images are used.** The AI is used for research, writing and planning only. Optional custom creative direction and footage requirements can guide both Shorts and long videos.
 
 - **Shorts:** vertical 1080x1920, up to 90 seconds, karaoke-style captions
 - **Long videos:** 1920x1080, up to 30 minutes, chapters, intro and outro cards
@@ -77,7 +77,7 @@ Railway service. Set `VITE_API_URL` as a frontend build argument and set
 - **Stock footage cannot illustrate everything.** Abstract or very specific topics produce looser matches. Use the footage review screen to swap clips.
 - **A low-end laptop renders slowly.** Use *Draft* quality while testing.
 - **No tool can guarantee monetization.** YouTube decides. The studio helps with originality checks, licence records and disclosure, but original value in every video is what counts. See [docs/USAGE.md](docs/USAGE.md).
-- Internet Archive and Unsplash are not included (Unsplash's API terms require hot-linking rather than downloading).
+- Internet Archive records can have incomplete or uploader-declared rights metadata. Verify the item's details and licence before publishing. Unsplash is not included because its API terms require hot-linking rather than downloading.
 
 ## Tests
 

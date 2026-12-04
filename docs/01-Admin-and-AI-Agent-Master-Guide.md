@@ -102,9 +102,9 @@ The implementation source (`backend/lumina/agents/`) is authoritative for exact 
 
 ### 6. Footage finder (`footage`, Code, critical)
 - **Purpose/responsibility:** Find real stock video and stills for scenes.
-- **Features/functions/workflow:** Searches Pexels/Pixabay and uses Wikimedia Commons for suitable historical/reference content; search is cached and quota-limited.
+- **Features/functions/workflow:** Searches Pexels/Pixabay and Internet Archive videos, and uses Wikimedia Commons for suitable historical/reference photos; search is cached and quota-limited. Archive results are filtered to records declaring CC0, Public Domain Mark, CC BY, or CC BY-SA.
 - **Inputs/outputs:** Scene queries and format; candidate asset metadata.
-- **Tools/integrations:** Pexels, Pixabay, Wikimedia Commons, stock cache/rate limits.
+- **Tools/integrations:** Pexels, Pixabay, Internet Archive, Wikimedia Commons, stock cache/rate limits.
 - **Database/dependencies:** Search cache/API counters and job asset metadata; picker consumes candidates.
 - **Decisions/example:** Searches multiple query fallbacks when the specific phrase has no useful matches.
 - **Admin:** Critical; cannot be disabled.

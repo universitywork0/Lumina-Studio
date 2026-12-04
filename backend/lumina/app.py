@@ -478,7 +478,7 @@ class App:
         disk = shutil.disk_usage(self.cfg.data)
         ai_ready = self.llm.available()
         ffmpeg_ready = bool(media.ffmpeg_version())
-        stock_ready = self.stock.has_main_source()
+        stock_ready = self.stock.has_main_source() or bool(self.cfg.get("stock.internet_archive_base"))
         checks = [
             {"name": "Job settings", "status": "ready", "detail": f"{params['format']} · "
              f"{params.get('seconds', params.get('minutes'))}"},
@@ -487,7 +487,7 @@ class App:
             {"name": "FFmpeg", "status": "ready" if ffmpeg_ready else "blocked",
              "detail": "FFmpeg is available." if ffmpeg_ready else "Install FFmpeg and restart the studio."},
             {"name": "Footage sources", "status": "ready" if stock_ready else "warning",
-             "detail": "Stock footage API configured." if stock_ready else "Only Wikimedia image search is available; configure a stock provider in the backend environment for more footage."},
+             "detail": "At least one stock provider or public archive is configured." if stock_ready else "Only Wikimedia image search is available; check the stock-provider or archive configuration."},
             {"name": "Free disk space", "status": "ready" if disk.free >= 512 * 1024 * 1024 else "blocked",
              "detail": f"{disk.free / (1024 ** 3):.1f} GB available."},
         ]

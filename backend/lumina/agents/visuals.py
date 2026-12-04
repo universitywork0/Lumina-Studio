@@ -12,7 +12,7 @@ from ..render import card_png, hex_rgb
 from ..sources import StockError, tokens
 from .base import Agent
 from .common import STOP, clip, keywords, sentences, word_count
-from .planning import lang_name
+from .planning import creation_preferences, lang_name
 
 MOODS = ("calm", "dark", "upbeat", "epic", "inspiring", "news")
 HISTORY_RX = re.compile(r"\b(history|historical|war|ancient|empire|king|queen|century|medieval|revolution|museum|painting|biograph\w*|dynasty)\b", re.I)
@@ -86,8 +86,10 @@ class ShotPlanner(Agent):
             try:
                 out = job.ai("[agent:shots] You are a film editor choosing STOCK FOOTAGE search terms. Use concrete things a camera can "
                              "film (people, places, objects, nature, tools), 2 to 4 words each, in English, no abstract words, "
-                             "no real people's names, no brands.",
-                             f"Video topic: {topic}\nFor each numbered narration line give 3 search queries ordered specific, broader, "
+                             "no real people's names, no brands. Honor the requested footage constraints when choosing queries "
+                             "and mood; never claim an asset is verified to satisfy a constraint.",
+                             f"Video topic: {topic}\n{creation_preferences(job, include_footage=True)}\n"
+                             f"For each numbered narration line give 3 search queries ordered specific, broader, "
                              "generic; prefer 'video' (or 'photo' for history, documents, maps, statistics); a mood from "
                              f"{', '.join(MOODS)}.\n\n" + "\n".join(f"{g + k + 1}. {s['text']}" for k, s in enumerate(chunk)) +
                              "\n\nReturn JSON {\"scenes\": [{\"i\": int, \"queries\": [str, str, str], \"prefer\": \"video|photo\", \"mood\": str}]}")
@@ -145,8 +147,8 @@ class VisualStyle(Agent):
 # ----------------------------------------------------------------------- 6
 class FootageFinder(Agent):
     id, number, title, group, kind = "footage", 6, "Footage finder", "Visuals", "code"
-    how = ("Searches the free stock libraries (Pexels, Pixabay, and Wikimedia Commons for history) for real video and "
-           "photos matching each scene's search terms. Searches are cached and kept inside each site's free limits.")
+    how = ("Searches Pexels, Pixabay, Internet Archive and Wikimedia Commons for real video and photos matching each "
+           "scene's search terms. Archive videos are limited to items declaring public-domain or attribution licenses.")
 
     def run(self, job, phase=None):
         scenes = job.state["scenes"]
@@ -171,7 +173,7 @@ class FootageFinder(Agent):
             if i % 5 == 0:
                 job.save_state()
         if empty == len(scenes):
-            raise RuntimeError("No footage was found for any scene. Check the backend's stock-provider configuration and internet connection.")
+            raise RuntimeError("No footage was found for any scene. Check the internet connection or try broader footage requirements.")
         if empty:
             job.warn(f"{empty} scene(s) had no matching footage; title cards will be used for them.")
         return {"scenes": len(scenes), "without_candidates": empty}

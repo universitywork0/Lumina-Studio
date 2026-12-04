@@ -36,8 +36,10 @@ frontend is a separate project in `frontend/`.
 
 ## 3. Configure provider keys
 
-For AI-assisted production, configure at least one AI provider key. A footage
-provider key is optional; stock availability may be limited without one.
+For AI-assisted production, configure at least one AI provider key. Pexels and
+Pixabay keys are optional because public Internet Archive videos and Wikimedia
+photos remain available without them; additional keys can increase footage
+choices.
 Provider plans, free tiers, charges and credit-card requirements vary and can
 change. Review each provider's current terms before use.
 
@@ -47,7 +49,7 @@ change. Review each provider's current terms before use.
 | | OpenRouter | https://openrouter.ai/keys |
 | | Groq (optional) | https://console.groq.com/keys |
 | | Cerebras (optional) | https://cloud.cerebras.ai |
-| Footage (pick at least one) | Pexels | https://www.pexels.com/api/ |
+| Footage (optional) | Pexels | https://www.pexels.com/api/ |
 | | Pixabay | https://pixabay.com/api/docs/ (sign in to see your key) |
 
 For local development, copy `backend/.env.example` to `backend/.env`

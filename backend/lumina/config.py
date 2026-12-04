@@ -45,11 +45,12 @@ DEFAULTS = {
     },
     "stock": {
         "pexels_base": "https://api.pexels.com", "pixabay_base": "https://pixabay.com/api",
+        "internet_archive_base": "https://archive.org",
         "wikimedia_base": "https://commons.wikimedia.org/w/api.php",
         "wikipedia_base": "https://{lang}.wikipedia.org",
         "autocomplete_url": "https://suggestqueries.google.com/complete/search",
         "download_hosts": ["videos.pexels.com", "images.pexels.com", "cdn.pixabay.com", "pixabay.com",
-                           "upload.wikimedia.org"],
+                           "upload.wikimedia.org", "archive.org"],
         "candidates_per_scene": 8, "cache_hours": 24,
     },
     "limits": {"short_max_seconds": 90, "long_max_seconds": 1800, "short_default": 60, "long_default_minutes": 8},
@@ -60,6 +61,7 @@ DEFAULTS = {
     "audio": {"music": True, "music_volume": 0.16, "target_lufs": -14},
     "api_limits": {
         "pexels": {"per_minute": 30, "per_hour": 190}, "pixabay": {"per_minute": 80},
+        "internet_archive": {"per_minute": 40, "per_hour": 600},
         "wikimedia": {"per_minute": 40},
         "wikipedia": {"per_minute": 40}, "autocomplete": {"per_minute": 30},
     },

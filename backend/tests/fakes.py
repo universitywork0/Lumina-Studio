@@ -100,6 +100,8 @@ class FakeWorld(BaseHTTPRequestHandler):
             title = "Deep sea" if "Deep" in q or "deep" in q else "Ocean"
             return self._json({"query": {"pages": {"1": {"title": title, "extract": "The deep sea is the lowest layer of the ocean. " * 12 +
                                                          "Pressure rises with depth and sunlight does not reach below about 1000 metres."}}}})
+        if path == "/archive/advancedsearch.php":
+            return self._json({"response": {"docs": []}})
         if path == "/commons":
             return self._json({"query": {"pages": {}}})
         if path == "/ac":
@@ -184,12 +186,14 @@ def test_config(tmp, port):
     b = f"http://127.0.0.1:{port}"
     cfg = Config(tmp / "data", assets_dir=tmp / "assets", load_dotenv=False, overrides={
         "llm": {"providers": [{"name": "fake", "base_url": b + "/llm", "key_env": "GEMINI_API_KEY", "models": ["fake-1"]}]},
-        "stock": {"pexels_base": b + "/pexels", "pixabay_base": b + "/pixabay", "wikimedia_base": b + "/commons",
+        "stock": {"pexels_base": b + "/pexels", "pixabay_base": b + "/pixabay",
+                  "internet_archive_base": b + "/archive", "wikimedia_base": b + "/commons",
                   "wikipedia_base": b + "/wiki", "autocomplete_url": b + "/ac"},
         "allow_local_sources": True,
         "voice": {"provider": "test"},
         "render": {"quality": "draft", "fps": 24},
-        "api_limits": {"pexels": {"per_minute": 5000, "per_hour": 50000}, "pixabay": {"per_minute": 5000}},
+        "api_limits": {"pexels": {"per_minute": 5000, "per_hour": 50000},
+                       "pixabay": {"per_minute": 5000}, "internet_archive": {"per_minute": 5000}},
     })
     cfg.set_secret("GEMINI_API_KEY", "fake-key-1234567890")
     cfg.set_secret("PEXELS_API_KEY", "pexels-key-1234567890")
