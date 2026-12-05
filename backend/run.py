@@ -22,6 +22,18 @@ from lumina.config import Config  # noqa: E402
 from lumina.server import make_server  # noqa: E402
 
 
+def startup_message(host, port, token):
+    base = f"http://{host}:{port}"
+    if host in ("127.0.0.1", "localhost"):
+        return (f"\nLumina Studio {__version__} is running.\n"
+                f"  Open this link (it contains your private access token):\n"
+                f"  {base}/#token={token}\n"
+                "  Press Ctrl+C to stop.\n")
+    return (f"\nLumina Studio {__version__} is running at {base}.\n"
+            "  Startup logs omit the access token.\n"
+            "  Press Ctrl+C to stop.\n")
+
+
 def doctor(app):
     ok = lambda b: "OK " if b else "FIX"
     ver = media.ffmpeg_version()
@@ -90,9 +102,12 @@ def main():
     if host not in ("127.0.0.1", "localhost"):
         print("WARNING: the studio is reachable from other devices. Keep your access token secret and use HTTPS (docs/VERCEL.md).")
     srv = make_server(app, host, port)
-    url = f"http://{host}:{port}/#token={app.auth.token}"
-    print(f"\nLumina Studio {__version__} is running.\n  Open this link (it contains your private access token):\n  {url}\n  Press Ctrl+C to stop.\n")
-    if not args.no_browser and host in ("127.0.0.1", "localhost"):
+    if host in ("127.0.0.1", "localhost"):
+        url = f"http://{host}:{port}/#token={app.auth.token}"
+    else:
+        url = ""
+    print(startup_message(host, port, app.auth.token))
+    if url and not args.no_browser:
         try:
             webbrowser.open(url)
         except Exception:

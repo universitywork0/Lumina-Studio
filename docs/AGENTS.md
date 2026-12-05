@@ -19,7 +19,7 @@ If a **non-critical** agent fails (for example Trends or Hook), the studio logs 
 | 3 | **Script writer** | AI | Writes original narration. Shorts: one pass. Long: outline, then one section at a time. Trims to the length budget |
 | 4 | **Fact-check and editor** | AI + Code | Flags numbers not found in sources, removes repeated sentences, rewrites unsupported claims, lists every issue |
 | 5 | **Shot planner** | AI + Code | Splits the script into scenes and writes three search terms per scene (specific, broader, generic) plus mood |
-| 6 | **Footage finder** | Code | Searches Pexels/Pixabay and Internet Archive videos, plus Wikimedia Commons photos; archive records are filtered by declared licence, cached and rate-limited |
+| 6 | **Footage finder** | Code | Searches Pexels/Pixabay and Internet Archive videos, plus licensed Wikimedia Commons video/photos for all topics; archive records are filtered by declared licence, cached and rate-limited |
 | 7 | **Picker** | AI + Code | Scores candidates (relevance, shape, resolution, no repeats), downloads the best, records its licence; AI settles close calls |
 | 8 | **Narrator** | Code | Free neural voice (edge-tts) with word timings; speeds up slightly or trims scenes if over the length limit |
 | 9 | **Music and sound** | Code | Chooses music by mood from your library (or a synthetic pad), loops it, adds soft transition sounds |

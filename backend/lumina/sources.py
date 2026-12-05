@@ -30,6 +30,7 @@ ARCHIVE_LICENSES = {
 }
 ARCHIVE_VIDEO_EXTENSIONS = {".mp4"}
 MAX_DOWNLOAD = 250 * 1024 * 1024
+WIKIMEDIA_VIDEO_EXTENSIONS = {".mp4", ".ogv", ".webm"}
 
 
 class StockError(Exception):
@@ -88,15 +89,15 @@ class Stock:
     def search(self, source, kind, query, orientation="landscape", per_page=8):
         if source == "internet_archive" and kind != "video":
             return []
-        key = hashlib.sha1(f"{source}|{kind}|{query}|{orientation}|{per_page}".encode()).hexdigest()
-        cached = self.quota.cache_get("s:" + key)
+        key = hashlib.sha1(f"v2|{source}|{kind}|{query}|{orientation}|{per_page}".encode()).hexdigest()
+        cached = self.quota.cache_get("s:v2:" + key)
         if cached is not None:
             return cached
         self.quota.acquire(source if source != "wikimedia" else "wikimedia")
         fn = {"pexels": self._pexels, "pixabay": self._pixabay,
               "internet_archive": self._internet_archive, "wikimedia": self._wikimedia}[source]
         out = fn(kind, query, orientation, per_page)
-        self.quota.cache_set("s:" + key, out)
+        self.quota.cache_set("s:v2:" + key, out)
         return out
 
     def _pexels(self, kind, q, orient, n):
@@ -166,31 +167,58 @@ class Stock:
         return out
 
     def _wikimedia(self, kind, q, orient, n):
-        if kind != "photo":
+        if kind not in ("photo", "video"):
             return []
+        filetype = "bitmap" if kind == "photo" else "video"
         base = self.cfg.get("stock.wikimedia_base")
         qs = urllib.parse.urlencode({
-            "action": "query", "generator": "search", "gsrnamespace": 6, "gsrsearch": f"{q} filetype:bitmap",
-            "gsrlimit": n, "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1920,
+            "action": "query", "generator": "search", "gsrnamespace": 6, "gsrsearch": f"{q} filetype:{filetype}",
+            "gsrlimit": n, "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata",
             "format": "json", "origin": "*"})
+        if kind == "photo":
+            qs += "&iiurlwidth=1920"
         d = http_json(f"{base}?{qs}")
         out = []
         for page in (d.get("query", {}).get("pages") or {}).values():
             info = (page.get("imageinfo") or [{}])[0]
             ext = info.get("extmetadata", {})
             lic = (ext.get("LicenseShortName") or {}).get("value", "")
-            if not OK_LICENSE.match(lic or "") or not info.get("thumburl"):
+            if not OK_LICENSE.match(lic or ""):
                 continue
-            if not str(info.get("mime", "")).startswith("image/") or "svg" in str(info.get("mime", "")):
-                continue
+            mime = str(info.get("mime", "")).lower()
+            if kind == "photo":
+                if not info.get("thumburl") or not mime.startswith("image/") or "svg" in mime:
+                    continue
+                url = info["thumburl"]
+                width, height = info.get("thumbwidth") or info.get("width") or 0, info.get("thumbheight") or info.get("height") or 0
+                download = url
+                files = None
+            else:
+                url = str(info.get("url") or "")
+                extension = Path(urllib.parse.urlparse(url).path).suffix.lower()
+                try:
+                    size = int(info.get("size") or 0)
+                    width, height = max(0, int(info.get("width") or 0)), max(0, int(info.get("height") or 0))
+                except (TypeError, ValueError):
+                    continue
+                if (not url or extension not in WIKIMEDIA_VIDEO_EXTENSIONS
+                        or not mime.startswith("video/") or size <= 0 or size > MAX_DOWNLOAD):
+                    continue
+                download = None
+                files = [{"w": width, "h": height, "link": url, "size": size, "ext": extension}]
             artist = html.unescape(re.sub(r"<[^>]+>", "", (ext.get("Artist") or {}).get("value", ""))).strip()
             title = re.sub(r"^File:|\.\w+$", "", page.get("title", ""))
-            out.append({"source": "wikimedia", "id": str(page.get("pageid")), "kind": "photo",
-                        "page_url": info.get("descriptionurl", ""), "author": artist or "Unknown", "author_url": "",
-                        "license": lic, "title": title, "tags": title + " " + html.unescape(re.sub(r"<[^>]+>", "", (ext.get("ImageDescription") or {}).get("value", "")))[:200],
-                        "width": info.get("thumbwidth") or info.get("width") or 0, "height": info.get("thumbheight") or info.get("height") or 0,
-                        "duration": 0, "download": info["thumburl"], "thumb": info["thumburl"],
-                        "needs_credit": bool(re.search(r"by", lic, re.I))})
+            description = html.unescape(re.sub(r"<[^>]+>", "", (ext.get("ImageDescription") or {}).get("value", "")))[:200]
+            candidate = {"source": "wikimedia", "id": str(page.get("pageid")), "kind": kind,
+                         "page_url": info.get("descriptionurl", ""), "author": artist or "Unknown", "author_url": "",
+                         "license": lic, "title": title, "tags": title + " " + description,
+                         "width": width, "height": height,
+                         "duration": 0, "needs_credit": bool(re.search(r"by", lic, re.I))}
+            if kind == "photo":
+                candidate.update({"download": download, "thumb": download})
+            else:
+                candidate.update({"files": files, "thumb": ""})
+            out.append(candidate)
         return out
 
     def _internet_archive(self, kind, q, orient, n):
@@ -294,6 +322,8 @@ class Stock:
             kinds = ["video", "photo"] if prefer == "video" else ["photo", "video"]
             for kind in kinds:
                 for src in sources:
+                    if kind != kinds[0] and len(found) >= want and src != "wikimedia":
+                        continue
                     if src == "wikimedia" and not (allow_wiki or not self.has_main_source()):
                         continue
                     try:
@@ -308,8 +338,6 @@ class Stock:
                         msg = f"{src}: {e}"
                         if msg not in warnings:
                             warnings.append(msg)
-                if len(found) >= want and kind == kinds[0]:
-                    break
             if len(found) >= want:
                 break
         by_source = {source: [] for source in sources}
@@ -333,7 +361,10 @@ class Stock:
         folder.mkdir(parents=True, exist_ok=True)
         if cand["kind"] == "video":
             f = self._pick_file(cand, target_h)
-            url, ext = f["link"], ".mp4"
+            url = f["link"]
+            ext = f.get("ext") or Path(urllib.parse.urlparse(url).path).suffix.lower()
+            if ext not in WIKIMEDIA_VIDEO_EXTENSIONS:
+                ext = ".mp4"
         else:
             url = cand["download"]
             ext = Path(urllib.parse.urlparse(url).path).suffix.lower()

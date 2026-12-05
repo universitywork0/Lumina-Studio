@@ -27,6 +27,7 @@ from lumina.sources import slug_words, tokens, Stock  # noqa: E402
 from lumina.timeline import build_timeline  # noqa: E402
 from lumina.tts import spread  # noqa: E402
 from scripts.migrate_sqlite_to_postgres import IDENTITY_TABLES, TABLES  # noqa: E402
+from run import startup_message  # noqa: E402
 
 
 class Stub:
@@ -37,6 +38,14 @@ class Stub:
 
 
 class SecurityTests(unittest.TestCase):
+    def test_remote_startup_message_never_logs_access_token(self):
+        private_token = "do-not-print-this-token"
+
+        self.assertIn(private_token, startup_message("127.0.0.1", 8787, private_token))
+        remote_message = startup_message("0.0.0.0", 8080, private_token)
+        self.assertNotIn(private_token, remote_message)
+        self.assertIn("omit the access token", remote_message)
+
     def test_topic(self):
         self.assertEqual(security.sanitize_topic("  Hello   world \x00 "), "Hello world")
         for bad in ("ab", "x" * 301, "visit https://evil.example now"):
@@ -202,6 +211,88 @@ class DataTests(unittest.TestCase):
                          "https://ia800308.us.archive.org/download/ocean-film/ocean.mp4")
         self.assertNotIn("<b>", results[0]["title"])
         self.assertTrue(results[0]["needs_credit"])
+
+    def test_wikimedia_commons_returns_licensed_video_files_only(self):
+        from lumina.sources import Stock
+
+        pages = {
+            "1": {"pageid": 1, "title": "File:Underwater.webm", "imageinfo": [{
+                "url": "https://upload.wikimedia.org/commons/underwater.webm", "mime": "video/webm",
+                "size": 2048, "width": 1280, "height": 720, "descriptionurl": "https://commons.wikimedia.org/wiki/File:Underwater.webm",
+                "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 4.0"}, "Artist": {"value": "Ocean Camera"},
+                                "ImageDescription": {"value": "Underwater cave footage"}},
+            }]},
+            "2": {"pageid": 2, "title": "File:Unlicensed.mp4", "imageinfo": [{
+                "url": "https://upload.wikimedia.org/commons/unlicensed.mp4", "mime": "video/mp4",
+                "size": 2048, "width": 1280, "height": 720,
+                "extmetadata": {"LicenseShortName": {"value": "All rights reserved"}},
+            }]},
+            "3": {"pageid": 3, "title": "File:Unsupported.avi", "imageinfo": [{
+                "url": "https://upload.wikimedia.org/commons/unsupported.avi", "mime": "video/x-msvideo",
+                "size": 2048, "width": 1280, "height": 720,
+                "extmetadata": {"LicenseShortName": {"value": "CC0"}},
+            }]},
+        }
+        with patch("lumina.sources.http_json", return_value={"query": {"pages": pages}}) as request:
+            results = Stock(self.cfg, self.db, Quota(self.db, self.cfg)).search(
+                "wikimedia", "video", "underwater cave")
+
+        self.assertEqual(len(results), 1)
+        self.assertIn("filetype%3Avideo", request.call_args.args[0])
+        self.assertEqual(results[0]["kind"], "video")
+        self.assertEqual(results[0]["files"][0]["ext"], ".webm")
+        self.assertEqual(results[0]["files"][0]["link"], "https://upload.wikimedia.org/commons/underwater.webm")
+        self.assertEqual(results[0]["author"], "Ocean Camera")
+
+    def test_wikimedia_video_download_keeps_supported_container_extension(self):
+        from lumina.sources import Stock
+
+        class Response:
+            headers = {"Content-Type": "video/webm"}
+
+            def __init__(self):
+                self.chunks = [b"video bytes", b""]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, size):
+                return self.chunks.pop(0)
+
+        opener = type("Opener", (), {"open": lambda self, *args, **kwargs: Response()})()
+        candidate = {"source": "wikimedia", "id": "42", "kind": "video", "files": [
+            {"w": 1280, "h": 720, "link": "https://upload.wikimedia.org/commons/underwater.webm", "ext": ".webm"},
+        ]}
+        stock = Stock(self.cfg, self.db, Quota(self.db, self.cfg))
+
+        with patch("lumina.sources.validate_download_url"), \
+                patch("lumina.sources.urllib.request.build_opener", return_value=opener), \
+                patch("lumina.sources.media.probe", return_value={"has_video": True, "duration": 2}):
+            downloaded = stock.download(candidate, target_h=720)
+
+        self.assertEqual(downloaded.suffix, ".webm")
+        self.assertEqual(downloaded.read_bytes(), b"video bytes")
+
+    def test_search_all_includes_commons_photos_even_if_video_quota_is_met(self):
+        stock = Stock(self.cfg, self.db, Quota(self.db, self.cfg))
+        providers = ["pixabay", "wikimedia"]
+        commons_photo = {"source": "wikimedia", "id": "commons-photo", "kind": "photo"}
+
+        def fake_search(source, kind, query, orientation, per_page):
+            if source == "pixabay" and kind == "video":
+                return [{"source": source, "id": f"video-{i}", "kind": kind} for i in range(8)]
+            if source == "wikimedia" and kind == "photo":
+                return [commons_photo]
+            return []
+
+        with patch.object(stock, "sources", return_value=providers), \
+                patch.object(stock, "search", side_effect=fake_search):
+            candidates, _ = stock.search_all(["underwater cave"], "landscape", "video", want=8, allow_wiki=True)
+
+        self.assertIn(commons_photo, candidates)
 
     def test_search_results_keep_each_provider_inside_candidate_limit(self):
         stock = Stock(self.cfg, self.db, Quota(self.db, self.cfg))

@@ -15,7 +15,6 @@ from .common import STOP, clip, keywords, sentences, word_count
 from .planning import creation_preferences, lang_name
 
 MOODS = ("calm", "dark", "upbeat", "epic", "inspiring", "news")
-HISTORY_RX = re.compile(r"\b(history|historical|war|ancient|empire|king|queen|century|medieval|revolution|museum|painting|biograph\w*|dynasty)\b", re.I)
 
 
 def split_long(sentence, max_words):
@@ -162,13 +161,13 @@ class VisualStyle(Agent):
 class FootageFinder(Agent):
     id, number, title, group, kind = "footage", 6, "Footage finder", "Visuals", "code"
     how = ("Searches Pexels, Pixabay, Internet Archive and Wikimedia Commons for real video and photos matching each "
-           "scene's search terms. Archive videos are limited to items declaring public-domain or attribution licenses.")
+           "scene's search terms and footage requirements. Archive videos are limited to items declaring public-domain "
+           "or attribution licenses.")
 
     def run(self, job, phase=None):
         scenes = job.state["scenes"]
         orient = "portrait" if job.is_short else "landscape"
         want = job.cfg.get("stock.candidates_per_scene", 8)
-        wiki_ok = bool(HISTORY_RX.search(job.params["topic"]))
         empty = 0
         for i, sc in enumerate(scenes):
             job.check()
@@ -180,7 +179,7 @@ class FootageFinder(Agent):
                 focused_query = " ".join(dict.fromkeys([queries[0], *requirement_terms[:3]]))
                 if focused_query != queries[0]:
                     queries.insert(0, focused_query)
-            cands, warns = job.stock.search_all(queries, orient, sc["prefer"], want=want, allow_wiki=wiki_ok or sc["prefer"] == "photo" and wiki_ok)
+            cands, warns = job.stock.search_all(queries, orient, sc["prefer"], want=want, allow_wiki=True)
             if not cands:
                 cands, warns2 = job.stock.search_all([" ".join(keywords(job.params["topic"], 2)) or job.params["topic"]], orient, "video", want=want)
                 warns += warns2

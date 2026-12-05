@@ -138,7 +138,9 @@ AI/stock keys can also be added through app Settings where supported; on Railway
 
 An API key can be valid while a configured model ID is retired or unavailable. If an AI provider reports HTTP 404, verify that model ID against the provider's current model catalog.
 
-Pexels and Pixabay keys are optional: the backend also searches Internet Archive videos and Wikimedia Commons photos. Internet Archive results are limited to items whose records declare CC0, Public Domain Mark, CC BY, or CC BY-SA. These declarations are supplied by uploaders and are not independently verified; review each item and its rights before publishing.
+Remote backend startup logs do not include the local bearer token. If an older log or URL exposed it, replace `LUMINA_TOKEN` with a newly generated random value in the backend's secret manager and redeploy; treat the previous token as compromised.
+
+Pexels and Pixabay keys are optional: the backend also searches Internet Archive videos and licensed Wikimedia Commons video/photos. Wikimedia Commons results are searched alongside stock results for all topics. Internet Archive results are limited to items whose records declare CC0, Public Domain Mark, CC BY, or CC BY-SA. These declarations are supplied by uploaders and are not independently verified; review each item and its rights before publishing.
 
 ### Publishing OAuth, external video URLs and email
 

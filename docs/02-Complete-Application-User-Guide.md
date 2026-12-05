@@ -75,7 +75,7 @@ Workspace roles (owner/editor/reviewer) are project collaboration roles. They ar
 
 ## 6. AI agents and data processing
 
-The Director invokes the 36 registered agents in a fixed order. They exchange results through job state, database records and generated files. Some use the configured AI provider chain; others use ordinary Python checks. Stock searches use Pexels/Pixabay, Internet Archive videos, and Wikimedia Commons photos; archive candidates are filtered by uploader-declared licence and must be reviewed before publication. Fetched text is treated as untrusted input. The renderer uses FFmpeg. See [the agent master guide](./01-Admin-and-AI-Agent-Master-Guide.md) for per-agent purpose, inputs, outputs, dependencies, limits and examples.
+The Director invokes the 36 registered agents in a fixed order. They exchange results through job state, database records and generated files. Some use the configured AI provider chain; others use ordinary Python checks. Stock searches use Pexels/Pixabay, Internet Archive videos, and licensed Wikimedia Commons videos/photos; Commons candidates remain eligible alongside stock results. Archive candidates are filtered by uploader-declared licence and must be reviewed before publication. Fetched text is treated as untrusted input. The renderer uses FFmpeg. See [the agent master guide](./01-Admin-and-AI-Agent-Master-Guide.md) for per-agent purpose, inputs, outputs, dependencies, limits and examples.
 
 AI output can be inaccurate or incomplete. Verify facts, rights, translations, generated narration and all platform-specific settings. Imported analytics are user-provided. Do not upload sensitive information unless your deployment's data policy allows it.
 

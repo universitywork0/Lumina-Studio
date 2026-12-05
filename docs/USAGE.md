@@ -16,6 +16,8 @@
 
 Footage requirements now influence candidate ranking, and candidate results are interleaved across enabled providers so one provider cannot crowd out the others. Matching is based on provider titles and tags, not visual inspection; review the selected footage before rendering, especially when a requirement must be satisfied exactly.
 
+Wikimedia Commons searches run for every topic and may return licensed photos or video alongside stock and Internet Archive footage. Wikipedia articles provide research/context; media is collected from Commons and other media providers, and availability depends on each search.
+
 Need a topic? Press **Need ideas?** and type your niche. The studio reads what people search on YouTube and suggests specific topics.
 
 ## The live view
