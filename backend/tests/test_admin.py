@@ -111,6 +111,32 @@ class AdminTests(unittest.TestCase):
             self.assertNotIn(secret, serialized)
         self.assertNotIn("configured", result)
 
+    def test_auth_admin_status_reports_missing_runtime_variable_without_secrets(self):
+        cases = (
+            ({"SUPABASE_URL": "", "SUPABASE_SERVICE_ROLE_KEY": "private-test-value"}, "SUPABASE_URL"),
+            ({"SUPABASE_URL": "https://auth.example.test", "SUPABASE_SERVICE_ROLE_KEY": ""},
+             "SUPABASE_SERVICE_ROLE_KEY"),
+        )
+        for values, missing_name in cases:
+            with self.subTest(missing=missing_name), patch.dict(os.environ, values):
+                overview = self.app.admin.overview(self.owner)
+                self.assertFalse(overview["supabase_admin_configured"])
+                self.assertIn(missing_name, overview["users_error"])
+                self.assertNotIn("private-test-value", overview["users_error"])
+                with self.assertRaisesRegex(AdminError, missing_name):
+                    self.app.admin.require_service_key()
+
+    def test_auth_admin_status_accepts_both_runtime_variables(self):
+        with patch.dict(os.environ, {
+            "SUPABASE_URL": "https://auth.example.test/",
+            "SUPABASE_SERVICE_ROLE_KEY": "private-test-value",
+        }), patch.object(self.app.admin, "_auth_admin", return_value={"total": 12}) as auth_admin:
+            overview = self.app.admin.overview(self.owner)
+
+        self.assertTrue(overview["supabase_admin_configured"])
+        self.assertEqual(overview["users_total"], 12)
+        auth_admin.assert_called_once_with("GET", "admin/users?page=1&per_page=1")
+
     def test_account_state_features_and_critical_agent_protection(self):
         with patch.object(self.app.admin, "_auth_admin", return_value={}) as auth_admin:
             self.app.admin.update_user(self.owner, self.target, {"status": "suspended"})

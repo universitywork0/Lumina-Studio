@@ -148,12 +148,18 @@ class AdminService:
                   (digest, user_id, now, now, ip_digest, str(user_agent or "")[:200]))
 
     def require_service_key(self):
-        key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-        base = os.environ.get("SUPABASE_URL", "").rstrip("/")
-        if not key or not base:
+        missing = self._missing_service_config()
+        if missing:
             raise AdminUnavailableError(
-                "Set SUPABASE_SERVICE_ROLE_KEY and SUPABASE_URL in the backend secret manager to manage Auth users.")
+                f"Backend runtime is missing {', '.join(missing)}; set these variables on the backend service and redeploy.")
+        key = os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip()
+        base = os.environ["SUPABASE_URL"].strip().rstrip("/")
         return base, key
+
+    @staticmethod
+    def _missing_service_config():
+        return [name for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")
+                if not os.environ.get(name, "").strip()]
 
     def _auth_admin(self, method, path, payload=None):
         base, key = self.require_service_key()
@@ -486,15 +492,18 @@ class AdminService:
                 database_bytes = None
         user_total = None
         users_error = ""
-        if os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
+        missing_auth_config = self._missing_service_config()
+        if not missing_auth_config:
             try:
                 remote = self._auth_admin("GET", "admin/users?page=1&per_page=1")
                 user_total = remote.get("total") if isinstance(remote, dict) else None
             except AdminError as exc:
                 users_error = str(exc)
+        else:
+            users_error = f"Backend runtime is missing {', '.join(missing_auth_config)}."
         return {
             "owner_configured": bool(self.owner_id),
-            "supabase_admin_configured": bool(os.environ.get("SUPABASE_SERVICE_ROLE_KEY")),
+            "supabase_admin_configured": not missing_auth_config,
             "users_total": user_total,
             "users_error": users_error,
             "jobs_by_status": {row["status"]: int(row["total"]) for row in jobs},
