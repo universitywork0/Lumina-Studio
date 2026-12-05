@@ -179,9 +179,14 @@ class FootageFinder(Agent):
                 focused_query = " ".join(dict.fromkeys([queries[0], *requirement_terms[:3]]))
                 if focused_query != queries[0]:
                     queries.insert(0, focused_query)
-            cands, warns = job.stock.search_all(queries, orient, sc["prefer"], want=want, allow_wiki=True)
+            status = lambda message: job.progress(
+                100.0 * i / max(len(scenes), 1), f"Scene {i + 1}/{len(scenes)}: {message}")
+            cands, warns = job.stock.search_all(
+                queries, orient, sc["prefer"], want=want, allow_wiki=True, status=status)
             if not cands:
-                cands, warns2 = job.stock.search_all([" ".join(keywords(job.params["topic"], 2)) or job.params["topic"]], orient, "video", want=want)
+                cands, warns2 = job.stock.search_all(
+                    [" ".join(keywords(job.params["topic"], 2)) or job.params["topic"]],
+                    orient, "video", want=want, status=status)
                 warns.extend(warns2)
             for warning in warns:
                 source = warning.partition(":")[0]
@@ -256,11 +261,15 @@ class Picker(Agent):
             s -= 0.1
         return s
 
-    def download_one(self, job, scene, ranked):
+    def download_one(self, job, scene, ranked, status=None):
         h = job.size[1]
-        for c in ranked[:8]:
+        for index, c in enumerate(ranked[:8], start=1):
             try:
-                path = job.stock.download(c, target_h=max(h, job.size[0]) if job.is_short else h)
+                if status:
+                    status(f"Downloading candidate {index}/{min(len(ranked), 8)} from {c['source']}.")
+                options = {"status": status} if status else {}
+                path = job.stock.download(
+                    c, target_h=max(h, job.size[0]) if job.is_short else h, **options)
                 info = media.probe(path) if c["kind"] == "video" else None
                 if c["kind"] == "photo":
                     with Image.open(path) as im:
@@ -347,7 +356,9 @@ class Picker(Agent):
             job.check()
             if sc.get("asset") and Path(sc["asset"]["path"]).exists():
                 continue
-            cand, asset = self.download_one(job, sc, ranked_by[sc["id"]])
+            status = lambda message: job.progress(
+                100.0 * i / max(len(scenes), 1), f"Scene {i + 1}/{len(scenes)}: {message}")
+            cand, asset = self.download_one(job, sc, ranked_by[sc["id"]], status=status)
             if not asset:
                 asset, missing = self.placeholder(job, sc), missing + 1
                 cand = None

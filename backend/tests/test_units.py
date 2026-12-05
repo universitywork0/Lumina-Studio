@@ -263,7 +263,7 @@ class DataTests(unittest.TestCase):
         from lumina.sources import Stock
 
         class Response:
-            headers = {"Content-Type": "video/webm"}
+            headers = {"Content-Type": "video/webm", "Content-Length": "11"}
 
             def __init__(self):
                 self.chunks = [b"video bytes", b""]
@@ -282,14 +282,28 @@ class DataTests(unittest.TestCase):
             {"w": 1280, "h": 720, "link": "https://upload.wikimedia.org/commons/underwater.webm", "ext": ".webm"},
         ]}
         stock = Stock(self.cfg, self.db, Quota(self.db, self.cfg))
+        statuses = []
 
         with patch("lumina.sources.validate_download_url"), \
                 patch("lumina.sources.urllib.request.build_opener", return_value=opener), \
                 patch("lumina.sources.media.probe", return_value={"has_video": True, "duration": 2}):
-            downloaded = stock.download(candidate, target_h=720)
+            downloaded = stock.download(candidate, target_h=720, status=statuses.append)
 
         self.assertEqual(downloaded.suffix, ".webm")
         self.assertEqual(downloaded.read_bytes(), b"video bytes")
+        self.assertTrue(any("validating media" in message for message in statuses))
+
+    def test_search_all_reports_provider_work_before_search(self):
+        stock = Stock(self.cfg, self.db, Quota(self.db, self.cfg))
+        statuses = []
+        candidate = {"source": "wikimedia", "id": "commons-1", "kind": "video"}
+        with patch.object(stock, "sources", return_value=["wikimedia"]), \
+                patch.object(stock, "search", return_value=[candidate]):
+            found, _ = stock.search_all(
+                ["deep sea vents"], "landscape", "video", allow_wiki=True, status=statuses.append)
+
+        self.assertIn(candidate, found)
+        self.assertEqual(statuses[0], "Searching wikimedia for video matches: deep sea vents")
 
     def test_search_all_includes_commons_photos_even_if_video_quota_is_met(self):
         stock = Stock(self.cfg, self.db, Quota(self.db, self.cfg))
@@ -358,7 +372,7 @@ class DataTests(unittest.TestCase):
                 def __init__(self):
                     self.calls = 0
 
-                def download(self, candidate, target_h):
+                def download(self, candidate, target_h, status=None):
                     self.calls += 1
                     if self.calls < 5:
                         from lumina.sources import StockError
@@ -376,6 +390,17 @@ class DataTests(unittest.TestCase):
         self.assertEqual(stock.calls, 5)
         self.assertEqual(candidate["id"], "4")
         self.assertEqual(asset["kind"], "photo")
+
+    def test_ffmpeg_progress_runner_reports_output_time(self):
+        from lumina import media
+
+        events = []
+        script = ("import sys; "
+                  "sys.stdout.write('frame=1\\nout_time=00:00:02.500000\\nspeed=1.00x\\nprogress=continue\\n'); "
+                  "sys.stdout.flush()")
+        media.run([sys.executable, "-c", script], timeout=10, progress=events.append)
+
+        self.assertTrue(any(event and event.get("out_time") == "00:00:02.500000" for event in events))
 
     def test_footage_finder_includes_requirements_in_search_query(self):
         from types import SimpleNamespace

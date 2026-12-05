@@ -225,6 +225,65 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertGreater(len(vid), 10000)
 
+    def test_live_stream_stays_open_during_long_silent_work(self):
+        from lumina.server import Handler
+
+        class FakeApp:
+            status = "running"
+
+            def __init__(self):
+                self.waits = 0
+                self.bus = self
+                self.db = self
+
+            def events_since(self, _jid, _last, _limit):
+                return []
+
+            def one(self, _query, _params):
+                return {"status": self.status}
+
+            def wait(self, _timeout):
+                self.waits += 1
+                if self.waits == 20:
+                    self.status = "done"
+
+        class FakeHandler:
+            active_streams = 0
+            active_streams_lock = threading.Lock()
+
+            def __init__(self):
+                self.app = FakeApp()
+                self.output = []
+                self.wfile = self
+
+            def write(self, data):
+                self.output.append(data)
+
+            def flush(self):
+                pass
+
+            def send_response(self, _status):
+                pass
+
+            def send_header(self, _name, _value):
+                pass
+
+            def cors(self):
+                pass
+
+            def security_headers(self):
+                pass
+
+            def end_headers(self):
+                pass
+
+        handler = FakeHandler()
+        Handler.stream(handler, "job", 0)
+        body = b"".join(handler.output)
+        self.assertGreaterEqual(handler.app.waits, 20)
+        self.assertGreaterEqual(body.count(b": ping"), 20)
+        self.assertIn(b"event: end", body)
+
     def test_09_rate_limits_last(self):
         self.cfg.set("server.job_creations_per_hour", 1)
         self.app.limiter._hits.clear()

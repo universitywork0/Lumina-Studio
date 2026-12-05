@@ -608,13 +608,8 @@ class Handler(BaseHTTPRequestHandler):
         self.security_headers()
         self.end_headers()
         last = after
-        idle = 0
         try:
             while True:
-                if idle >= 180:
-                    self.wfile.write(b"event: end\ndata: {\"reason\":\"timeout\"}\n\n")
-                    self.wfile.flush()
-                    return
                 if review_token and not app.review_link_job(review_token):
                     self.wfile.write(b"event: end\ndata: {}\n\n")
                     self.wfile.flush()
@@ -625,7 +620,6 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(f"id: {ev['id']}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8"))
                 if events:
                     self.wfile.flush()
-                    idle = 0
                     continue
                 status = (app.db.one("SELECT status FROM jobs WHERE id=?", (jid,)) or {}).get("status")
                 if status in TERMINAL and not (time.sleep(0.2) or app.events_since(jid, last, 1)):
@@ -633,10 +627,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
                     return
                 app.bus.wait(10)
-                idle += 1
-                if idle % 2 == 0:
-                    self.wfile.write(b": ping\n\n")
-                    self.wfile.flush()
+                self.wfile.write(b": ping\n\n")
+                self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, OSError):
             return
         finally:

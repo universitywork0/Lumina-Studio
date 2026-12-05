@@ -350,13 +350,19 @@ async function stream(id) {
       const res = await fetch(`${API}/api/jobs/${id}/stream?after=${state.last}`, { headers: { Authorization: 'Bearer ' + (session?.access_token || '') }, signal: ctl.signal });
       if (!res.ok) throw new Error('stream ' + res.status);
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
-      for (;;) {
+      readStream: for (;;) {
         const { done, value } = await reader.read(); if (done) break;
         buf += dec.decode(value, { stream: true });
         let i;
         while ((i = buf.indexOf('\n\n')) >= 0) {
           const block = buf.slice(0, i); buf = buf.slice(i + 2);
-          if (block.startsWith('event: end')) { state.terminal = true; finalize(id); return; }
+          if (block.startsWith('event: end')) {
+            const dataLine = block.split('\n').find(line => line.startsWith('data:'));
+            let ending = {};
+            if (dataLine) { try { ending = JSON.parse(dataLine.slice(5)); } catch (e) { /* ignore malformed end event */ } }
+            if (ending.reason === 'timeout') { await reader.cancel(); break readStream; }
+            state.terminal = true; finalize(id); return;
+          }
           const line = block.split('\n').find(l => l.startsWith('data:'));
           if (line) { try { onEvent(JSON.parse(line.slice(5))); } catch (e) { /* ignore bad block */ } }
         }

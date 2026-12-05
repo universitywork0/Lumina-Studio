@@ -1,9 +1,13 @@
 """FFmpeg / FFprobe helpers and font discovery."""
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
+import threading
+import time
+from collections import deque
 from pathlib import Path
 
 FFMPEG = os.environ.get("FFMPEG_PATH") or shutil.which("ffmpeg") or "ffmpeg"
@@ -14,7 +18,76 @@ class MediaError(Exception):
     pass
 
 
-def run(cmd, cwd=None, timeout=None, check=True):
+def _run_with_progress(cmd, cwd, timeout, check, progress):
+    try:
+        process = subprocess.Popen([str(c) for c in cmd], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                                  bufsize=1)
+    except FileNotFoundError:
+        raise MediaError("FFmpeg was not found. Install FFmpeg and make sure it is on your PATH (see docs/SETUP.md).")
+    output = queue.Queue()
+    errors = deque(maxlen=6)
+
+    def read_output():
+        try:
+            for line in process.stdout:
+                output.put(line.rstrip())
+        finally:
+            output.put(None)
+
+    def read_errors():
+        for line in process.stderr:
+            if line.strip():
+                errors.append(line.strip())
+
+    stdout_thread = threading.Thread(target=read_output, daemon=True)
+    stderr_thread = threading.Thread(target=read_errors, daemon=True)
+    stdout_thread.start()
+    stderr_thread.start()
+    started = time.monotonic()
+    state = {}
+    ended = False
+    try:
+        while not ended:
+            if timeout is not None and time.monotonic() - started >= timeout:
+                raise MediaError(f"A video step timed out: {' '.join(str(c) for c in cmd[:3])}")
+            try:
+                line = output.get(timeout=1)
+            except queue.Empty:
+                if process.poll() is not None and not stdout_thread.is_alive():
+                    break
+                progress(None)
+                continue
+            if line is None:
+                ended = True
+                continue
+            key, separator, value = line.partition("=")
+            if separator:
+                state[key] = value
+                if key == "progress":
+                    progress(dict(state))
+                    state.clear()
+        remaining = None if timeout is None else max(0, timeout - (time.monotonic() - started))
+        returncode = process.wait(timeout=remaining)
+    except BaseException:
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+        raise
+    finally:
+        stdout_thread.join(timeout=1)
+        stderr_thread.join(timeout=1)
+        process.stdout.close()
+        process.stderr.close()
+    if check and returncode != 0:
+        tail = "\n".join(errors)
+        raise MediaError(f"FFmpeg failed: {tail or 'process exited with a non-zero status'}")
+    return subprocess.CompletedProcess(cmd, returncode)
+
+
+def run(cmd, cwd=None, timeout=None, check=True, progress=None):
+    if progress is not None:
+        return _run_with_progress(cmd, cwd, timeout, check, progress)
     try:
         p = subprocess.run([str(c) for c in cmd], cwd=cwd, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=timeout, stdin=subprocess.DEVNULL)
@@ -28,8 +101,11 @@ def run(cmd, cwd=None, timeout=None, check=True):
     return p
 
 
-def ffmpeg(args, cwd=None, timeout=None):
-    return run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", *args], cwd=cwd, timeout=timeout)
+def ffmpeg(args, cwd=None, timeout=None, progress=None):
+    command = [FFMPEG, "-hide_banner", "-loglevel", "error"]
+    if progress is not None:
+        command += ["-progress", "pipe:1", "-stats_period", "5"]
+    return run([*command, "-y", *args], cwd=cwd, timeout=timeout, progress=progress)
 
 
 def probe(path):

@@ -26,6 +26,7 @@ Need a topic? Press **Need ideas?** and type your niche. The studio reads what p
 - The **top card** explains in plain words how the current agent works, shows a progress bar and its latest message.
 - Cards below show results as they appear: keywords, research facts, the script, the footage chosen for each scene, fact-check issues, compliance notes, subtitles, titles and thumbnails.
 - **Live log** (bottom) shows every message, including which AI model answered.
+- Footage search reports its provider and query; downloads show byte progress and an estimated time when the provider supplies a file size. Rendering reports scene/section progress, encoder speed, elapsed time, and an approximate remaining render time. Long jobs keep the live connection open; total time varies with video length and Railway CPU.
 
 Safe to close the tab: the studio keeps working. Open **Videos** to return to any video.
 

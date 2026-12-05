@@ -1,6 +1,7 @@
 """Agent 10 engine: turns planned scenes into video with FFmpeg, section by section (low memory, resumable)."""
 import hashlib
 import textwrap
+import time
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -10,6 +11,22 @@ from .timeline import INTRO_SECONDS, OUTRO_SECONDS
 
 QUALITY = {"draft": ("ultrafast", 30), "standard": ("veryfast", 22), "high": ("medium", 18)}
 TRANSITIONS_OK = {"fade", "dissolve", "slideleft", "slideright", "wipeleft", "wiperight", "fadeblack"}
+
+
+def progress_seconds(progress):
+    value = (progress or {}).get("out_time", "")
+    try:
+        hours, minutes, seconds = value.split(":")
+        return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    except (AttributeError, TypeError, ValueError):
+        return 0.0
+
+
+def duration_label(seconds):
+    seconds = max(0, int(seconds))
+    hours, seconds = divmod(seconds, 3600)
+    minutes, seconds = divmod(seconds, 60)
+    return f"{hours}h {minutes}m" if hours else f"{minutes}m {seconds}s"
 
 
 def hex_rgb(h, default=(255, 210, 63)):
@@ -109,7 +126,7 @@ class Renderer:
                 "-r", str(self.fps), "-threads", self.threads, "-an", "-movflags", "+faststart"]
 
     # ------------------------------------------------------------------ scenes
-    def scene_part(self, scene, tl_scene, index):
+    def scene_part(self, scene, tl_scene, index, progress=None):
         job = self.job
         out = job.file("parts", f"scene_{index:04d}.mp4")
         length = tl_scene["len"]
@@ -154,11 +171,11 @@ class Renderer:
                 z, x, y = f"{1 + zmax * 0.8}", f"(iw-iw/zoom)*(1-on/{frames})", "ih/2-(ih/zoom/2)"
             vf = f"zoompan=z='{z}':x='{x}':y='{y}':d={frames}:s={w}x{h}:fps={self.fps},{grade},setsar=1"
             cmd = ["-i", str(still), "-t", f"{length:.3f}", "-vf", vf, *self.enc(), str(out)]
-        media.ffmpeg(cmd, timeout=900)
+        media.ffmpeg(cmd, timeout=900, progress=progress)
         return out
 
     # ---------------------------------------------------------------- sections
-    def section(self, sec, tl_scenes, parts, burn, words_by_scene, heading):
+    def section(self, sec, tl_scenes, parts, burn, words_by_scene, heading, progress=None):
         job = self.job
         n = len(parts)
         T = sec["transition"]
@@ -211,7 +228,7 @@ class Renderer:
         fade = 0.3
         fparts.append(f"{cur}format=yuv420p,fade=t=in:st=0:d={fade},fade=t=out:st={max(sec_len - fade, 0):.3f}:d={fade}[vout]")
         media.ffmpeg([*inputs, "-filter_complex", ";".join(fparts), "-map", "[vout]", "-t", f"{sec_len:.3f}",
-                      *self.enc(), str(out)], cwd=str(cwd), timeout=1800)
+                      *self.enc(), str(out)], cwd=str(cwd), timeout=1800, progress=progress)
         return out
 
     def card(self, name, title, subtitle, seconds):
@@ -231,21 +248,89 @@ class Renderer:
             files.append(self.card("intro", title, job.state.get("brand", {}).get("profile", {}).get("channel_name", ""), INTRO_SECONDS))
         total_scenes = len(timeline["scenes"])
         done = 0
+        scene_elapsed = []
+        total_media_seconds = sum(scene["len"] for scene in timeline["scenes"])
         tl_by_id = {t["id"]: t for t in timeline["scenes"]}
-        for sec in timeline["sections"]:
+        for section_index, sec in enumerate(timeline["sections"]):
             job.check()
             parts, tls = [], []
             for sid in sec["scene_ids"]:
                 tl = tl_by_id[sid]
-                parts.append(self.scene_part(scenes_by_id[sid], tl, int(sid.split("_")[-1]) if "_" in sid else done))
+                scene_number = done + 1
+                started = time.monotonic()
+                last_report = [0.0]
+                encoded_seconds = [0.0]
+                job.progress(85.0 * done / max(total_scenes, 1),
+                             f"Rendering scene {scene_number}/{total_scenes}: starting FFmpeg")
+
+                def report_scene_progress(report):
+                    job.check()
+                    now = time.monotonic()
+                    elapsed = now - started
+                    if report is None:
+                        if now - last_report[0] < 15:
+                            return
+                    else:
+                        encoded_seconds[0] = min(tl["len"], progress_seconds(report))
+                    last_report[0] = now
+                    fraction = min(1.0, encoded_seconds[0] / max(tl["len"], 0.001))
+                    speed = 0.0
+                    if report:
+                        try:
+                            speed = float(str(report.get("speed", "")).rstrip("x"))
+                        except ValueError:
+                            pass
+                    if speed <= 0 and encoded_seconds[0] > 0 and elapsed > 0:
+                        speed = encoded_seconds[0] / elapsed
+                    eta = ""
+                    if speed > 0:
+                        current_remaining = max(0.0, tl["len"] - encoded_seconds[0]) / speed
+                        average_scene = (sum(scene_elapsed) / len(scene_elapsed)
+                                         if scene_elapsed else tl["len"] / speed)
+                        remaining_scenes = max(0, total_scenes - scene_number)
+                        section_pass = total_media_seconds / speed
+                        eta = f"; approx. {duration_label(current_remaining + remaining_scenes * average_scene + section_pass)} render time left"
+                    speed_label = f"; encoder {speed:.2f}x" if speed > 0 else ""
+                    job.progress(85.0 * (done + fraction) / max(total_scenes, 1),
+                                 f"Rendering scene {scene_number}/{total_scenes} ({fraction:.0%})"
+                                 f" · elapsed {duration_label(elapsed)}{speed_label}{eta}")
+
+                parts.append(self.scene_part(
+                    scenes_by_id[sid], tl, int(sid.split("_")[-1]) if "_" in sid else done,
+                    progress=report_scene_progress))
                 tls.append(tl)
+                scene_elapsed.append(time.monotonic() - started)
                 done += 1
-                job.progress(100.0 * done / total_scenes, f"Rendered scene {done} of {total_scenes}")
-            files.append(self.section(sec, tls, parts, burn, words_by_scene, sec["heading"]))
+                job.progress(85.0 * done / max(total_scenes, 1), f"Rendered scene {done} of {total_scenes}")
+
+            last_report = [0.0]
+            section_fraction = [0.0]
+
+            def report_section_progress(report):
+                job.check()
+                now = time.monotonic()
+                if report is None and now - last_report[0] < 15:
+                    return
+                if report is not None:
+                    section_fraction[0] = min(1.0, progress_seconds(report) / max(sec["len"], 0.001))
+                fraction = section_fraction[0]
+                last_report[0] = now
+                pct = 85.0 + 13.0 * (section_index + fraction) / max(len(timeline["sections"]), 1)
+                elapsed = duration_label(now - section_started[0]) if section_started[0] else ""
+                suffix = f" · elapsed {elapsed}" if elapsed else ""
+                job.progress(pct, f"Assembling section {section_index + 1}/{len(timeline['sections'])}"
+                             f" ({fraction:.0%}){suffix}")
+
+            job.progress(85.0 + 13.0 * section_index / max(len(timeline["sections"]), 1),
+                         f"Assembling section {section_index + 1}/{len(timeline['sections'])}")
+            section_started = [time.monotonic()]
+            files.append(self.section(sec, tls, parts, burn, words_by_scene, sec["heading"],
+                                      progress=report_section_progress))
         if timeline["outro"]:
             files.append(self.card("outro", "Thanks for watching", "Like and subscribe for more", OUTRO_SECONDS))
         lst = job.file("parts", "concat.txt")
         lst.write_text("".join(f"file '{Path(f).name}'\n" for f in files), encoding="utf-8")
         out = job.file("video_only.mp4")
+        job.progress(98.5, "Assembling the rendered sections")
         media.ffmpeg(["-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", "-fflags", "+genpts", str(out)], timeout=900)
         return out

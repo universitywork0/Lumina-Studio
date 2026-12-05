@@ -118,7 +118,7 @@ class Stock:
         return bool(self.cfg.secret("PEXELS_API_KEY") or self.cfg.secret("PIXABAY_API_KEY"))
 
     # ----------------------------------------------------------------- search
-    def search(self, source, kind, query, orientation="landscape", per_page=8):
+    def search(self, source, kind, query, orientation="landscape", per_page=8, status=None):
         if source == "internet_archive" and kind != "video":
             return []
         key = hashlib.sha1(f"v3|{source}|{kind}|{query}|{orientation}|{per_page}".encode()).hexdigest()
@@ -128,17 +128,27 @@ class Stock:
         paused = self._source_pause(source)
         if paused:
             raise StockError(paused)
+        wait = self.quota.wait_needed(source)
+        if wait > 0 and status:
+            status(f"{source}: waiting about {int(wait)} seconds for the provider request limit.")
         self.quota.acquire(source if source != "wikimedia" else "wikimedia")
         fn = {"pexels": self._pexels, "pixabay": self._pixabay,
               "internet_archive": self._internet_archive, "wikimedia": self._wikimedia}[source]
         try:
-            out = fn(kind, query, orientation, per_page)
+            if source == "internet_archive" and status:
+                out = fn(kind, query, orientation, per_page, status=status)
+            else:
+                out = fn(kind, query, orientation, per_page)
         except StockError as error:
             if error.retry_after is None:
                 raise
             self._pause_source(source, error.retry_after, str(error))
+            if status:
+                status(f"{source}: rate limited; waiting {int(error.retry_after)} seconds before one retry.")
             time.sleep(error.retry_after)
             self._resume_source(source)
+            if status:
+                status(f"{source}: retrying the search.")
             try:
                 out = fn(kind, query, orientation, per_page)
             except StockError as retry_error:
@@ -269,7 +279,7 @@ class Stock:
             out.append(candidate)
         return out
 
-    def _internet_archive(self, kind, q, orient, n):
+    def _internet_archive(self, kind, q, orient, n, status=None):
         if kind != "video":
             return []
         terms = list(dict.fromkeys(re.findall(r"[^\W_]+", q, re.UNICODE)))[:8]
@@ -297,6 +307,11 @@ class Stock:
             indexed_license = ARCHIVE_LICENSES.get(str(doc.get("licenseurl") or "").strip())
             if not indexed_license:
                 continue
+            if status:
+                status(f"Checking Internet Archive item {identifier} for public license and downloadable video.")
+            wait = self.quota.wait_needed("internet_archive")
+            if wait > 0 and status:
+                status(f"Internet Archive: waiting about {int(wait)} seconds for its request limit.")
             self.quota.acquire("internet_archive")
             metadata = http_json(f"{base}/metadata/{urllib.parse.quote(identifier, safe='')}")
             item = metadata.get("metadata") or {}
@@ -380,8 +395,10 @@ class Stock:
                         if msg not in warnings:
                             warnings.append(msg)
                         continue
+                    say(f"Searching {src.replace('_', ' ')} for {kind} matches: {q[:100]}")
                     try:
-                        for c in self.search(src, kind, q, orientation, per_page=12):
+                        options = {"status": say} if status else {}
+                        for c in self.search(src, kind, q, orientation, per_page=12, **options):
                             k = (c["source"], c["id"])
                             if k not in seen:
                                 seen.add(k)
@@ -429,7 +446,11 @@ class Stock:
         name = f"{cand['source']}_{cand['id']}_{cand['kind'][0]}{target_h if cand['kind']=='video' else ''}{ext}"
         dest = folder / name
         if dest.exists() and dest.stat().st_size > 1000:
+            if status:
+                status(f"Using cached {cand['kind']} from {cand['source']}.")
             return dest
+        if status:
+            status(f"Downloading {cand['kind']} from {cand['source']}.")
         validate_download_url(url, self.cfg.get("stock.download_hosts"), self.cfg.get("allow_local_sources", False))
         req = urllib.request.Request(url, headers={"User-Agent": UA})
         part = dest.with_suffix(dest.suffix + ".part")
@@ -439,7 +460,13 @@ class Stock:
                 ctype = r.headers.get("Content-Type", "")
                 if ctype and not (ctype.startswith("video/") or ctype.startswith("image/") or ctype == "application/octet-stream"):
                     raise StockError(f"unexpected content type {ctype}")
+                try:
+                    expected = int(r.headers.get("Content-Length") or 0)
+                except (TypeError, ValueError):
+                    expected = 0
                 total = 0
+                download_started = time.monotonic()
+                last_report = time.monotonic()
                 while True:
                     chunk = r.read(1 << 16)
                     if not chunk:
@@ -448,6 +475,20 @@ class Stock:
                     if total > MAX_DOWNLOAD:
                         raise StockError("file is too large")
                     fh.write(chunk)
+                    now = time.monotonic()
+                    if status and (total // (8 * 1024 * 1024) > (total - len(chunk)) // (8 * 1024 * 1024)
+                                   or now - last_report >= 5):
+                        size = f"{total / (1024 * 1024):.1f} MB"
+                        if expected:
+                            size += f" of {expected / (1024 * 1024):.1f} MB"
+                            size += f" ({min(100, total * 100 // expected)}%)"
+                            speed = total / max(now - download_started, 0.1)
+                            remaining = max(0, int((expected - total) / max(speed, 1)))
+                            size += f"; about {remaining}s left"
+                        status(f"Downloading {cand['source']} media: {size}.")
+                        last_report = now
+            if status:
+                status(f"Download finished from {cand['source']}; validating media.")
             if cand["kind"] == "video":
                 info = media.probe(part)
                 if not info["has_video"] or info["duration"] <= 0:
