@@ -3,6 +3,8 @@ import hashlib
 import html
 import json
 import re
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -12,7 +14,7 @@ from . import media
 from .quota import Quota, QuotaExceeded
 from .security import clean_untrusted, validate_download_url
 
-UA = "LuminaStudio/1.0 (+https://github.com/; contact: owner)"
+UA = "LuminaStudio/1.0 (+https://github.com/universitywork0/Lumina-Studio)"
 OK_LICENSE = re.compile(r"^(cc0|public domain|pd\b|cc[- ]by(?!-nc)|cc[- ]by-sa|pexels|pixabay)", re.I)
 ARCHIVE_LICENSES = {
     "https://creativecommons.org/publicdomain/zero/1.0/": "CC0 1.0",
@@ -34,7 +36,9 @@ WIKIMEDIA_VIDEO_EXTENSIONS = {".mp4", ".ogv", ".webm"}
 
 
 class StockError(Exception):
-    pass
+    def __init__(self, message, retry_after=None):
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -49,7 +53,12 @@ def http_json(url, headers=None, timeout=25):
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         if e.code == 429:
-            raise StockError("rate limit reached")
+            retry_after = e.headers.get("Retry-After") if e.headers else None
+            try:
+                retry_after = max(5, min(float(retry_after), 900)) if retry_after else 60
+            except (TypeError, ValueError):
+                retry_after = 60
+            raise StockError("rate limit reached", retry_after=retry_after)
         if e.code in (401, 403):
             raise StockError("API key rejected")
         raise StockError(f"HTTP {e.code}")
@@ -69,6 +78,29 @@ def slug_words(url):
 class Stock:
     def __init__(self, cfg, db, quota: Quota):
         self.cfg, self.db, self.quota = cfg, db, quota
+        self._source_paused_until = {}
+        self._source_pause_reason = {}
+        self._pause_lock = threading.Lock()
+
+    def _pause_source(self, source, seconds, reason):
+        with self._pause_lock:
+            self._source_paused_until[source] = max(
+                self._source_paused_until.get(source, 0), time.monotonic() + seconds)
+            self._source_pause_reason[source] = reason
+
+    def _resume_source(self, source):
+        with self._pause_lock:
+            self._source_paused_until.pop(source, None)
+            self._source_pause_reason.pop(source, None)
+
+    def _source_pause(self, source):
+        with self._pause_lock:
+            until = self._source_paused_until.get(source, 0)
+            if until <= time.monotonic():
+                self._source_paused_until.pop(source, None)
+                self._source_pause_reason.pop(source, None)
+                return ""
+            return self._source_pause_reason.get(source, "temporarily unavailable")
 
     # ----------------------------------------------------------------- sources
     def sources(self):
@@ -89,15 +121,31 @@ class Stock:
     def search(self, source, kind, query, orientation="landscape", per_page=8):
         if source == "internet_archive" and kind != "video":
             return []
-        key = hashlib.sha1(f"v2|{source}|{kind}|{query}|{orientation}|{per_page}".encode()).hexdigest()
-        cached = self.quota.cache_get("s:v2:" + key)
+        key = hashlib.sha1(f"v3|{source}|{kind}|{query}|{orientation}|{per_page}".encode()).hexdigest()
+        cached = self.quota.cache_get("s:v3:" + key)
         if cached is not None:
             return cached
+        paused = self._source_pause(source)
+        if paused:
+            raise StockError(paused)
         self.quota.acquire(source if source != "wikimedia" else "wikimedia")
         fn = {"pexels": self._pexels, "pixabay": self._pixabay,
               "internet_archive": self._internet_archive, "wikimedia": self._wikimedia}[source]
-        out = fn(kind, query, orientation, per_page)
-        self.quota.cache_set("s:v2:" + key, out)
+        try:
+            out = fn(kind, query, orientation, per_page)
+        except StockError as error:
+            if error.retry_after is None:
+                raise
+            self._pause_source(source, error.retry_after, str(error))
+            time.sleep(error.retry_after)
+            self._resume_source(source)
+            try:
+                out = fn(kind, query, orientation, per_page)
+            except StockError as retry_error:
+                if retry_error.retry_after is not None:
+                    self._pause_source(source, retry_error.retry_after, str(retry_error))
+                raise
+        self.quota.cache_set("s:v3:" + key, out)
         return out
 
     def _pexels(self, kind, q, orient, n):
@@ -326,6 +374,12 @@ class Stock:
                         continue
                     if src == "wikimedia" and not (allow_wiki or not self.has_main_source()):
                         continue
+                    paused = self._source_pause(src)
+                    if paused:
+                        msg = f"{src}: temporarily paused after {paused}."
+                        if msg not in warnings:
+                            warnings.append(msg)
+                        continue
                     try:
                         for c in self.search(src, kind, q, orientation, per_page=12):
                             k = (c["source"], c["id"])
@@ -335,6 +389,9 @@ class Stock:
                                 c["query"] = q
                                 found.append(c)
                     except (StockError, QuotaExceeded) as e:
+                        if isinstance(e, QuotaExceeded):
+                            wait = self.quota.wait_needed(src)
+                            self._pause_source(src, max(10, wait), str(e))
                         msg = f"{src}: {e}"
                         if msg not in warnings:
                             warnings.append(msg)

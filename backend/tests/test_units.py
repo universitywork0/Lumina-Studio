@@ -244,6 +244,21 @@ class DataTests(unittest.TestCase):
         self.assertEqual(results[0]["files"][0]["link"], "https://upload.wikimedia.org/commons/underwater.webm")
         self.assertEqual(results[0]["author"], "Ocean Camera")
 
+    def test_wikimedia_upstream_rate_limit_pauses_retries_for_other_scenes(self):
+        from lumina.sources import Stock, StockError
+
+        stock = Stock(self.cfg, self.db, Quota(self.db, self.cfg))
+        with patch.object(stock, "sources", return_value=["wikimedia"]), \
+                patch.object(stock, "_wikimedia", side_effect=StockError("rate limit reached", retry_after=60)) as search, \
+                patch("lumina.sources.time.sleep") as sleep:
+            results, warnings = stock.search_all(
+                ["underwater cave", "coral reef"], "landscape", "video", allow_wiki=True)
+
+        self.assertEqual(results, [])
+        self.assertEqual(search.call_count, 2)
+        sleep.assert_called_once_with(60)
+        self.assertTrue(any("wikimedia: rate limit reached" in warning for warning in warnings))
+
     def test_wikimedia_video_download_keeps_supported_container_extension(self):
         from lumina.sources import Stock
 
@@ -331,6 +346,37 @@ class DataTests(unittest.TestCase):
         self.assertGreater(requirement_score, scene_score)
         self.assertEqual(negative_only_score, scene_score)
 
+    def test_picker_tries_more_than_three_candidates_before_giving_up(self):
+        from types import SimpleNamespace
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as folder:
+            image_path = Path(folder) / "fallback.jpg"
+            Image.new("RGB", (640, 360), "blue").save(image_path)
+
+            class DownloadStub:
+                def __init__(self):
+                    self.calls = 0
+
+                def download(self, candidate, target_h):
+                    self.calls += 1
+                    if self.calls < 5:
+                        from lumina.sources import StockError
+                        raise StockError("unavailable")
+                    return image_path
+
+            stock = DownloadStub()
+            job = SimpleNamespace(size=(640, 360), is_short=False, stock=stock,
+                                  warn=lambda message: None)
+            candidates = [{"source": "provider", "id": str(i), "kind": "photo", "download": "https://example.test/x.jpg"}
+                          for i in range(8)]
+
+            candidate, asset = Picker().download_one(job, {}, candidates)
+
+        self.assertEqual(stock.calls, 5)
+        self.assertEqual(candidate["id"], "4")
+        self.assertEqual(asset["kind"], "photo")
+
     def test_footage_finder_includes_requirements_in_search_query(self):
         from types import SimpleNamespace
 
@@ -353,6 +399,25 @@ class DataTests(unittest.TestCase):
         FootageFinder().run(job)
 
         self.assertEqual(stock.queries[0][0], "ocean waves underwater caves")
+
+    def test_footage_finder_reports_a_provider_failure_once_per_run(self):
+        from types import SimpleNamespace
+
+        class SearchStub:
+            def search_all(self, *args, **kwargs):
+                return [{"source": "pexels", "id": "candidate"}], ["wikimedia: rate limit reached"]
+
+        warnings = []
+        scenes = [{"id": f"scene-{i}", "queries": ["ocean waves"], "prefer": "video"} for i in range(2)]
+        job = SimpleNamespace(
+            state={"scenes": scenes}, params={"topic": "ocean", "footage_requirements": ""},
+            is_short=False, cfg=self.cfg, stock=SearchStub(),
+            check=lambda: None, progress=lambda *args: None, save_state=lambda: None, warn=warnings.append,
+        )
+
+        FootageFinder().run(job)
+
+        self.assertEqual(warnings, ["wikimedia: rate limit reached"])
 
     def test_picker_prefers_a_different_provider_after_repeated_selections(self):
         from types import SimpleNamespace

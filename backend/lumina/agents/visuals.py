@@ -168,7 +168,7 @@ class FootageFinder(Agent):
         scenes = job.state["scenes"]
         orient = "portrait" if job.is_short else "landscape"
         want = job.cfg.get("stock.candidates_per_scene", 8)
-        empty = 0
+        empty, warned_sources = 0, set()
         for i, sc in enumerate(scenes):
             job.check()
             if sc.get("candidates"):
@@ -182,9 +182,12 @@ class FootageFinder(Agent):
             cands, warns = job.stock.search_all(queries, orient, sc["prefer"], want=want, allow_wiki=True)
             if not cands:
                 cands, warns2 = job.stock.search_all([" ".join(keywords(job.params["topic"], 2)) or job.params["topic"]], orient, "video", want=want)
-                warns += warns2
-            for w in warns[:1]:
-                job.warn(w)
+                warns.extend(warns2)
+            for warning in warns:
+                source = warning.partition(":")[0]
+                if source not in warned_sources:
+                    warned_sources.add(source)
+                    job.warn(warning)
             sc["candidates"] = cands[:14]
             if not cands:
                 empty += 1
@@ -255,7 +258,7 @@ class Picker(Agent):
 
     def download_one(self, job, scene, ranked):
         h = job.size[1]
-        for c in ranked[:3]:
+        for c in ranked[:8]:
             try:
                 path = job.stock.download(c, target_h=max(h, job.size[0]) if job.is_short else h)
                 info = media.probe(path) if c["kind"] == "video" else None
@@ -355,6 +358,8 @@ class Picker(Agent):
                                               "source": asset["source"], "author": asset["author"], "kind": asset["kind"]})
             if i % 5 == 0:
                 job.save_state()
+        if missing:
+            job.warn(f"{missing} scene(s) used generated title cards because no real footage or photo could be downloaded.")
         job.state["scenes"] = scenes
         return {"picked": len(scenes) - missing, "title_cards": missing}
 
